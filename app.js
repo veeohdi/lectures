@@ -285,32 +285,55 @@ const IconPill = p => /*#__PURE__*/React.createElement(Icon, p, /*#__PURE__*/Rea
 }), /*#__PURE__*/React.createElement("path", {
   d: "m8.5 8.5 7 7"
 }));
+const IconLayers = p => /*#__PURE__*/React.createElement(Icon, p, /*#__PURE__*/React.createElement("polygon", {
+  points: "12 2 2 7 12 12 22 7 12 2"
+}), /*#__PURE__*/React.createElement("polyline", {
+  points: "2 17 12 22 22 17"
+}), /*#__PURE__*/React.createElement("polyline", {
+  points: "2 12 12 17 22 12"
+}));
+const IconActivity = p => /*#__PURE__*/React.createElement(Icon, p, /*#__PURE__*/React.createElement("polyline", {
+  points: "22 12 18 12 15 21 9 3 6 12 2 12"
+}));
 
 /* ─── SUBJECT METADATA ─── */
 const SUBJECT_META = {
   "Anatomical Pathology": {
     key: "pathology",
+    short: "AP",
     icon: IconMicroscope
   },
   "Chemical Pathology": {
     key: "chemistry",
+    short: "CP",
     icon: IconBeaker
   },
   "Haematology": {
     key: "haematology",
+    short: "Haem",
     icon: IconDroplet
   },
   "Medical Microbiology": {
     key: "microbiology",
+    short: "Micro",
     icon: IconShieldAlert
   },
   "Pharmacology": {
     key: "pharmacology",
+    short: "Pharm",
     icon: IconPill
   }
 };
+const PART_ICON_MAP = {
+  layers: IconLayers,
+  droplet: IconDroplet,
+  activity: IconActivity,
+  shield: IconShieldAlert,
+  book: IconBookOpen
+};
 const getSubjectMeta = name => SUBJECT_META[name] || {
   key: "pathology",
+  short: name,
   icon: IconBookOpen
 };
 const ANIM_FULL_SEC = {
@@ -750,9 +773,20 @@ function RequestUpdateModal({
    ============================================ */
 function App() {
   const [data, setData] = useState(loadInitialLectureData);
+  const [viewMode, setViewMode] = useState(() => {
+    try {
+      const param = new URLSearchParams(window.location.search).get('view');
+      if (param === 'systems' || param === 'subjects') return param;
+    } catch {
+      // Ignore URLSearchParams errors
+    }
+    const saved = safeGetStorage('medvault-view-mode');
+    return saved === 'systems' ? 'systems' : 'subjects';
+  });
   const [searchTerm, setSearchTerm] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [activeSubject, setActiveSubject] = useState("All");
+  const [activePart, setActivePart] = useState("All");
   const [copiedId, setCopiedId] = useState(null);
   const [toast, setToast] = useState({
     visible: false,
@@ -861,11 +895,80 @@ function App() {
     });
     return () => controller.abort();
   }, [isChangelogOpen]);
+  const handleViewModeChange = useCallback(next => {
+    setViewMode(next);
+    safeSetStorage('medvault-view-mode', next);
+  }, []);
+  const hydratedParts = useMemo(() => {
+    const topicMap = new Map();
+    data.forEach((subj, subjectIdx) => {
+      const meta = getSubjectMeta(subj.subject);
+      subj.sections.forEach((sec, sectionIdx) => {
+        sec.topics.forEach(topic => {
+          topicMap.set(topic.id, {
+            topic,
+            subject: subj.subject,
+            subjectKey: meta.key,
+            subjectShort: meta.short,
+            instructor: sec.instructor,
+            subjectIdx,
+            sectionIdx
+          });
+        });
+      });
+    });
+    const assignedIds = new Set();
+    const curriculum = typeof studyCurriculum !== 'undefined' ? studyCurriculum : [];
+    const parts = curriculum.map(part => ({
+      ...part,
+      blocks: part.blocks.map(block => {
+        const items = [];
+        block.topicIds.forEach(id => {
+          const found = topicMap.get(id);
+          if (found) {
+            assignedIds.add(id);
+            items.push(found);
+          }
+        });
+        return {
+          ...block,
+          items
+        };
+      }).filter(block => block.items.length > 0)
+    })).filter(part => part.blocks.length > 0);
+    const unassignedItems = [];
+    topicMap.forEach((entry, id) => {
+      if (!assignedIds.has(id)) unassignedItems.push(entry);
+    });
+    if (unassignedItems.length > 0) {
+      parts.push({
+        id: 'part-unassigned',
+        title: 'General Notes & Unassigned',
+        shortTitle: 'General Notes',
+        accentKey: 'chemistry',
+        iconKey: 'book',
+        blocks: [{
+          id: 'block-unassigned',
+          number: null,
+          title: 'General Notes & Unassigned Topics',
+          items: unassignedItems
+        }]
+      });
+    }
+    return parts;
+  }, [data]);
 
   // Atmosphere shift — set data-subject on root to trigger CSS color morph
   useEffect(() => {
     const root = document.documentElement;
-    if (activeSubject === "All") {
+    if (viewMode === 'systems') {
+      if (activePart === "All") {
+        delete root.dataset.subject;
+      } else {
+        const part = hydratedParts.find(p => p.id === activePart);
+        if (part) root.dataset.subject = part.accentKey;else delete root.dataset.subject;
+      }
+    } else if (activeSubject === "All") {
       delete root.dataset.subject;
     } else {
       const meta = getSubjectMeta(activeSubject);
@@ -874,7 +977,7 @@ function App() {
     return () => {
       delete document.documentElement.dataset.subject;
     };
-  }, [activeSubject]);
+  }, [viewMode, activeSubject, activePart, hydratedParts]);
   const toastTimeout = useRef(null);
   const copiedTimeout = useRef(null);
   useEffect(() => {
@@ -1003,6 +1106,117 @@ function App() {
       totalTopics: total
     };
   }, [data, debouncedSearch, activeSubject]);
+  const {
+    filteredParts,
+    totalSystemTopics,
+    totalSystemBlocks
+  } = useMemo(() => {
+    const query = (debouncedSearch || '').trim();
+    let topicTotal = 0;
+    let blockTotal = 0;
+    const parts = hydratedParts.filter(part => activePart === "All" || part.id === activePart).map(part => {
+      const filteredBlocks = part.blocks.map(block => {
+        const blockLabel = block.number != null ? `Block ${block.number} ${block.title}` : block.title;
+        const blockMatches = query ? fuzzyMatch(blockLabel, query) : false;
+        const filteredItems = !query || blockMatches ? block.items : block.items.filter(item => fuzzyMatch(item.topic.title, query) || fuzzyMatch(item.subject, query) || fuzzyMatch(item.instructor, query));
+        if (filteredItems.length > 0) {
+          blockTotal += 1;
+          topicTotal += filteredItems.length;
+        }
+        return {
+          ...block,
+          items: filteredItems
+        };
+      }).filter(block => block.items.length > 0);
+      return {
+        ...part,
+        blocks: filteredBlocks
+      };
+    }).filter(part => part.blocks.length > 0);
+    return {
+      filteredParts: parts,
+      totalSystemTopics: topicTotal,
+      totalSystemBlocks: blockTotal
+    };
+  }, [hydratedParts, debouncedSearch, activePart]);
+  const renderResourceButtons = (topic, realSubjectIdx, realSectionIdx) => {
+    const hasG = isValidHttpUrl(topic.gdoc);
+    const hasN = isValidHttpUrl(topic.nlm);
+    return /*#__PURE__*/React.createElement("div", {
+      className: "resource-buttons"
+    }, hasG ? /*#__PURE__*/React.createElement("div", {
+      className: "resource-btn-group"
+    }, /*#__PURE__*/React.createElement("a", {
+      href: topic.gdoc,
+      target: "_blank",
+      rel: "noopener noreferrer",
+      className: "resource-link gdoc",
+      onClick: () => handleResourceClick('gdoc', topic.title, topic.id)
+    }, /*#__PURE__*/React.createElement(IconFileText, {
+      size: 13
+    }), " Docs ", /*#__PURE__*/React.createElement(IconExternalLink, {
+      size: 10
+    })), /*#__PURE__*/React.createElement("button", {
+      className: "copy-btn gdoc",
+      onClick: () => handleCopy(topic.gdoc, `${topic.id}-g`),
+      "aria-label": "Copy link"
+    }, copiedId === `${topic.id}-g` ? /*#__PURE__*/React.createElement(IconCheck, {
+      size: 13
+    }) : /*#__PURE__*/React.createElement(IconCopy, {
+      size: 13
+    }))) : /*#__PURE__*/React.createElement("button", {
+      className: "add-link-btn gdoc",
+      onClick: () => {
+        setNewUrlInput("");
+        setLinkError("");
+        setLinkModal({
+          isOpen: true,
+          topicId: topic.id,
+          type: 'gdoc',
+          subjectIdx: realSubjectIdx,
+          sectionIdx: realSectionIdx
+        });
+      }
+    }, /*#__PURE__*/React.createElement(IconPlus, {
+      size: 13
+    }), " Add Docs"), hasN ? /*#__PURE__*/React.createElement("div", {
+      className: "resource-btn-group"
+    }, /*#__PURE__*/React.createElement("a", {
+      href: topic.nlm,
+      target: "_blank",
+      rel: "noopener noreferrer",
+      className: "resource-link nlm",
+      onClick: () => handleResourceClick('notebook_lm', topic.title, topic.id)
+    }, /*#__PURE__*/React.createElement(IconBookOpen, {
+      size: 13
+    }), " NotebookLM ", /*#__PURE__*/React.createElement(IconExternalLink, {
+      size: 10
+    })), /*#__PURE__*/React.createElement("button", {
+      className: "copy-btn nlm",
+      onClick: () => handleCopy(topic.nlm, `${topic.id}-n`),
+      "aria-label": "Copy link"
+    }, copiedId === `${topic.id}-n` ? /*#__PURE__*/React.createElement(IconCheck, {
+      size: 13
+    }) : /*#__PURE__*/React.createElement(IconCopy, {
+      size: 13
+    }))) : topic.nlm !== undefined && /*#__PURE__*/React.createElement("button", {
+      className: "add-link-btn nlm",
+      onClick: () => {
+        setNewUrlInput("");
+        setLinkError("");
+        setLinkModal({
+          isOpen: true,
+          topicId: topic.id,
+          type: 'nlm',
+          subjectIdx: realSubjectIdx,
+          sectionIdx: realSectionIdx
+        });
+      }
+    }, /*#__PURE__*/React.createElement(IconPlus, {
+      size: 13
+    }), " Add Notebook"));
+  };
+  const isEmptyResult = viewMode === 'systems' ? filteredParts.length === 0 : filteredData.length === 0;
   return /*#__PURE__*/React.createElement("div", {
     className: "app-container"
   }, /*#__PURE__*/React.createElement("header", {
@@ -1027,7 +1241,7 @@ function App() {
   }, /*#__PURE__*/React.createElement("span", {
     className: "stat-dot",
     "aria-hidden": "true"
-  }), totalTopics, " Topics")), /*#__PURE__*/React.createElement("div", {
+  }), viewMode === 'systems' ? `${totalSystemBlocks} Blocks · ${totalSystemTopics} Topics` : `${totalTopics} Topics`)), /*#__PURE__*/React.createElement("div", {
     className: "header-actions"
   }, /*#__PURE__*/React.createElement("button", {
     id: "request-update-btn",
@@ -1062,7 +1276,7 @@ function App() {
     id: "search-input",
     ref: searchRef,
     type: "text",
-    placeholder: "Search lectures\u2026",
+    placeholder: viewMode === 'systems' ? "Search lectures or blocks…" : "Search lectures…",
     className: "search-input",
     value: searchTerm,
     onChange: e => setSearchTerm(e.target.value),
@@ -1070,7 +1284,47 @@ function App() {
   }), /*#__PURE__*/React.createElement("span", {
     className: "search-shortcut",
     "aria-hidden": "true"
-  }, "\u2318K")))), /*#__PURE__*/React.createElement("nav", {
+  }, "\u2318K")))), /*#__PURE__*/React.createElement("div", {
+    className: "view-toggle-row"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "view-toggle",
+    role: "tablist",
+    "aria-label": "View mode"
+  }, /*#__PURE__*/React.createElement("button", {
+    id: "view-subjects",
+    type: "button",
+    role: "tab",
+    "aria-selected": viewMode === 'subjects',
+    className: `view-toggle-btn ${viewMode === 'subjects' ? 'active' : ''}`,
+    onClick: () => handleViewModeChange('subjects')
+  }, viewMode === 'subjects' && /*#__PURE__*/React.createElement(motion.span, {
+    layoutId: "view-toggle-indicator",
+    className: "view-toggle-indicator",
+    transition: {
+      type: "spring",
+      stiffness: 450,
+      damping: 34
+    }
+  }), /*#__PURE__*/React.createElement(IconBookOpen, {
+    size: 14
+  }), "By Subject"), /*#__PURE__*/React.createElement("button", {
+    id: "view-systems",
+    type: "button",
+    role: "tab",
+    "aria-selected": viewMode === 'systems',
+    className: `view-toggle-btn ${viewMode === 'systems' ? 'active' : ''}`,
+    onClick: () => handleViewModeChange('systems')
+  }, viewMode === 'systems' && /*#__PURE__*/React.createElement(motion.span, {
+    layoutId: "view-toggle-indicator",
+    className: "view-toggle-indicator",
+    transition: {
+      type: "spring",
+      stiffness: 450,
+      damping: 34
+    }
+  }), /*#__PURE__*/React.createElement(IconLayers, {
+    size: 14
+  }), "By System"))), viewMode === 'subjects' ? /*#__PURE__*/React.createElement("nav", {
     className: "filters",
     "aria-label": "Filter by subject"
   }, /*#__PURE__*/React.createElement("button", {
@@ -1092,11 +1346,32 @@ function App() {
       },
       "aria-hidden": "true"
     }), subj.subject);
+  })) : /*#__PURE__*/React.createElement("nav", {
+    className: "filters",
+    "aria-label": "Filter by curriculum part"
+  }, /*#__PURE__*/React.createElement("button", {
+    id: "filter-parts-all",
+    className: `filter-pill ${activePart === "All" ? "active active-all" : ""}`,
+    onClick: () => setActivePart("All")
+  }, "All Parts"), hydratedParts.map(part => {
+    const on = activePart === part.id;
+    return /*#__PURE__*/React.createElement("button", {
+      key: part.id,
+      id: `filter-${part.id}`,
+      className: `filter-pill ${on ? `active active-${part.accentKey}` : ""}`,
+      onClick: () => setActivePart(part.id)
+    }, /*#__PURE__*/React.createElement("span", {
+      className: "pill-dot",
+      style: {
+        background: on ? 'currentColor' : `var(--accent-${part.accentKey})`
+      },
+      "aria-hidden": "true"
+    }), part.shortTitle);
   }))), /*#__PURE__*/React.createElement("main", {
     className: "content-area"
   }, /*#__PURE__*/React.createElement(AnimatePresence, {
     mode: "popLayout"
-  }, filteredData.length === 0 ? /*#__PURE__*/React.createElement(motion.div, {
+  }, isEmptyResult ? /*#__PURE__*/React.createElement(motion.div, {
     key: "empty",
     initial: {
       opacity: 0,
@@ -1117,7 +1392,7 @@ function App() {
     className: "empty-state-icon"
   }, /*#__PURE__*/React.createElement(IconSearch, {
     size: 48
-  })), /*#__PURE__*/React.createElement("h3", null, "No topics found"), /*#__PURE__*/React.createElement("p", null, "Try adjusting your search or filters.")) : filteredData.map(subject => {
+  })), /*#__PURE__*/React.createElement("h3", null, "No topics found"), /*#__PURE__*/React.createElement("p", null, "Try adjusting your search or filters.")) : viewMode === 'subjects' ? filteredData.map(subject => {
     const meta = getSubjectMeta(subject.subject);
     const SubjectIcon = meta.icon;
     return /*#__PURE__*/React.createElement(motion.section, {
@@ -1166,7 +1441,7 @@ function App() {
         transition: {
           duration: 0.5,
           ease: [0.22, 1, 0.36, 1],
-          delay: secIdx * 0.05
+          delay: Math.min(secIdx, 5) * 0.05
         },
         className: "instructor-card glass glass-glow"
       }), /*#__PURE__*/React.createElement("div", {
@@ -1195,81 +1470,102 @@ function App() {
           className: `status-dot ${dot}`,
           title: hasG && hasN ? 'All resources' : hasG || hasN ? 'Partial' : 'No resources',
           "aria-hidden": "true"
-        }), /*#__PURE__*/React.createElement("span", null, topic.title)), /*#__PURE__*/React.createElement("div", {
-          className: "resource-buttons"
-        }, hasG ? /*#__PURE__*/React.createElement("div", {
-          className: "resource-btn-group"
-        }, /*#__PURE__*/React.createElement("a", {
-          href: topic.gdoc,
-          target: "_blank",
-          rel: "noopener noreferrer",
-          className: "resource-link gdoc",
-          onClick: () => handleResourceClick('gdoc', topic.title, topic.id)
-        }, /*#__PURE__*/React.createElement(IconFileText, {
-          size: 13
-        }), " Docs ", /*#__PURE__*/React.createElement(IconExternalLink, {
-          size: 10
-        })), /*#__PURE__*/React.createElement("button", {
-          className: "copy-btn gdoc",
-          onClick: () => handleCopy(topic.gdoc, `${topic.id}-g`),
-          "aria-label": "Copy link"
-        }, copiedId === `${topic.id}-g` ? /*#__PURE__*/React.createElement(IconCheck, {
-          size: 13
-        }) : /*#__PURE__*/React.createElement(IconCopy, {
-          size: 13
-        }))) : /*#__PURE__*/React.createElement("button", {
-          className: "add-link-btn gdoc",
-          onClick: () => {
-            setNewUrlInput("");
-            setLinkError("");
-            setLinkModal({
-              isOpen: true,
-              topicId: topic.id,
-              type: 'gdoc',
-              subjectIdx: realSubjectIdx,
-              sectionIdx: realSectionIdx
-            });
-          }
-        }, /*#__PURE__*/React.createElement(IconPlus, {
-          size: 13
-        }), " Add Docs"), hasN ? /*#__PURE__*/React.createElement("div", {
-          className: "resource-btn-group"
-        }, /*#__PURE__*/React.createElement("a", {
-          href: topic.nlm,
-          target: "_blank",
-          rel: "noopener noreferrer",
-          className: "resource-link nlm",
-          onClick: () => handleResourceClick('notebook_lm', topic.title, topic.id)
-        }, /*#__PURE__*/React.createElement(IconBookOpen, {
-          size: 13
-        }), " NotebookLM ", /*#__PURE__*/React.createElement(IconExternalLink, {
-          size: 10
-        })), /*#__PURE__*/React.createElement("button", {
-          className: "copy-btn nlm",
-          onClick: () => handleCopy(topic.nlm, `${topic.id}-n`),
-          "aria-label": "Copy link"
-        }, copiedId === `${topic.id}-n` ? /*#__PURE__*/React.createElement(IconCheck, {
-          size: 13
-        }) : /*#__PURE__*/React.createElement(IconCopy, {
-          size: 13
-        }))) : topic.nlm !== undefined && /*#__PURE__*/React.createElement("button", {
-          className: "add-link-btn nlm",
-          onClick: () => {
-            setNewUrlInput("");
-            setLinkError("");
-            setLinkModal({
-              isOpen: true,
-              topicId: topic.id,
-              type: 'nlm',
-              subjectIdx: realSubjectIdx,
-              sectionIdx: realSectionIdx
-            });
-          }
-        }, /*#__PURE__*/React.createElement(IconPlus, {
-          size: 13
-        }), " Add Notebook")));
+        }), /*#__PURE__*/React.createElement("span", null, topic.title)), renderResourceButtons(topic, realSubjectIdx, realSectionIdx));
       }))));
     }))));
+  }) : filteredParts.map(part => {
+    const PartIcon = PART_ICON_MAP[part.iconKey] || IconBookOpen;
+    return /*#__PURE__*/React.createElement(motion.section, {
+      key: part.id,
+      layout: true,
+      initial: {
+        opacity: 0,
+        y: 30
+      },
+      whileInView: {
+        opacity: 1,
+        y: 0
+      },
+      viewport: {
+        once: true,
+        margin: "-50px"
+      },
+      exit: {
+        opacity: 0,
+        scale: 0.97
+      },
+      transition: {
+        duration: 0.5,
+        ease: [0.16, 1, 0.3, 1]
+      },
+      className: "subject-section"
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "subject-header"
+    }, /*#__PURE__*/React.createElement("div", {
+      className: `subject-icon-wrap ${part.accentKey}`
+    }, /*#__PURE__*/React.createElement(PartIcon, {
+      size: 22
+    })), /*#__PURE__*/React.createElement("h2", {
+      className: "subject-title"
+    }, part.title)), /*#__PURE__*/React.createElement("div", {
+      className: "cards-grid"
+    }, /*#__PURE__*/React.createElement(AnimatePresence, null, part.blocks.map((block, blockIdx) => /*#__PURE__*/React.createElement(motion.div, _extends({
+      key: block.id,
+      layout: true
+    }, ANIM_FULL_SEC, {
+      exit: ANIM_EXIT,
+      transition: {
+        duration: 0.5,
+        ease: [0.22, 1, 0.36, 1],
+        delay: Math.min(blockIdx, 5) * 0.04
+      },
+      className: "instructor-card glass glass-glow"
+    }), /*#__PURE__*/React.createElement("div", {
+      className: "glass-bg",
+      "aria-hidden": "true"
+    }), /*#__PURE__*/React.createElement("div", {
+      className: "card-header"
+    }, /*#__PURE__*/React.createElement("div", {
+      className: "card-header-main"
+    }, block.number != null && /*#__PURE__*/React.createElement("span", {
+      className: "block-badge"
+    }, "Block ", block.number), /*#__PURE__*/React.createElement("h3", {
+      className: "card-instructor"
+    }, block.title)), /*#__PURE__*/React.createElement("span", {
+      className: "card-count"
+    }, block.items.length)), /*#__PURE__*/React.createElement("div", {
+      className: "topic-list"
+    }, /*#__PURE__*/React.createElement(AnimatePresence, null, block.items.map(item => {
+      const {
+        topic,
+        subjectKey,
+        subjectShort,
+        instructor,
+        subjectIdx,
+        sectionIdx
+      } = item;
+      const hasG = isValidHttpUrl(topic.gdoc);
+      const hasN = isValidHttpUrl(topic.nlm);
+      const dot = hasG && hasN ? 'full' : hasG || hasN ? 'partial' : 'none';
+      return /*#__PURE__*/React.createElement(motion.div, _extends({
+        key: topic.id,
+        layout: true
+      }, ANIM_TOPIC, {
+        className: "topic-item"
+      }), /*#__PURE__*/React.createElement("div", {
+        className: "topic-title"
+      }, /*#__PURE__*/React.createElement("span", {
+        className: `status-dot ${dot}`,
+        title: hasG && hasN ? 'All resources' : hasG || hasN ? 'Partial' : 'No resources',
+        "aria-hidden": "true"
+      }), /*#__PURE__*/React.createElement("span", null, topic.title)), /*#__PURE__*/React.createElement("div", {
+        className: "topic-meta"
+      }, /*#__PURE__*/React.createElement("span", {
+        className: `subject-tag ${subjectKey}`
+      }, subjectShort), /*#__PURE__*/React.createElement("span", {
+        className: "topic-instructor"
+      }, instructor)), renderResourceButtons(topic, subjectIdx, sectionIdx));
+    }))))))));
   }))), /*#__PURE__*/React.createElement(AnimatePresence, null, linkModal.isOpen && /*#__PURE__*/React.createElement(motion.div, {
     initial: {
       opacity: 0
