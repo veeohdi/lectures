@@ -13,17 +13,20 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="description" content="MedVault — A beautifully curated archive of medical lecture notes for Pathology, Pharmacology, Haematology and Microbiology. Instant access to Google Docs and NotebookLM.">
-    <meta name="theme-color" content="#f0f2f7">
+    <meta name="theme-color" content="#08080f">
     <title>MedVault — Lecture Archive</title>
 
-    <link rel="stylesheet" href="styles.css?v=22">
+    <link rel="stylesheet" href="styles.css?v=23">
 
 
 
     <!-- Theme: apply saved preference before render to prevent flash -->
     <script>
       (function() {
-        var saved = localStorage.getItem('medvault-theme');
+        var saved = null;
+        try {
+          saved = localStorage.getItem('medvault-theme');
+        } catch (e) {}
         if (saved === 'light') {
           document.documentElement.setAttribute('data-theme', 'light');
           document.querySelector('meta[name="theme-color"]').setAttribute('content', '#d8dce6');
@@ -43,12 +46,12 @@
 
     <div id="root"></div>
 
-    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
-    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react@18.3.1/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
     <script src="https://unpkg.com/framer-motion@10.16.4/dist/framer-motion.js"></script>
 
-    <script src="constellation.js?v=12"></script>
-    <script src="data.js?v=17"></script>
-    <script src="app.js?v=17"></script>
+    <script src="constellation.js?v=13"></script>
+    <script src="data.js?v=18"></script>
+    <script src="app.js?v=18"></script>
 </body>
 </html>

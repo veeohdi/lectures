@@ -12,10 +12,6 @@
   /* Page */
   --page-bg: #d8dce6;
   --lite-card-bg: #f0f2f7;
-  --page-bg-mesh-1: rgba(2, 132, 199, 0.15);
-  --page-bg-mesh-2: rgba(3, 105, 161, 0.12);
-  --page-bg-mesh-3: rgba(8, 145, 178, 0.08);
-  --page-bg-mesh-4: rgba(14, 116, 144, 0.06);
 
   /* Active accent — changes per subject */
   --accent-active: #7C4DFF;
@@ -45,6 +41,7 @@
   --text-tertiary: #8888a8;
   --text-muted: #b0b0c8;
   --text-on-accent: #ffffff;
+  --text-on-active: #ffffff;
 
   /* Borders */
   --border-subtle: rgba(0, 0, 0, 0.04);
@@ -113,16 +110,13 @@
 [data-theme="dark"] {
   --page-bg: #08080f;
   --lite-card-bg: #16161e;
-  --page-bg-mesh-1: rgba(2, 132, 199, 0.25);
-  --page-bg-mesh-2: rgba(3, 105, 161, 0.20);
-  --page-bg-mesh-3: rgba(8, 145, 178, 0.15);
-  --page-bg-mesh-4: rgba(14, 116, 144, 0.12);
 
   --accent-active: #b388ff;
   --accent-active-soft: rgba(179, 136, 255, 0.15);
   --accent-active-glow: rgba(179, 136, 255, 0.2);
   --accent-active-ring: rgba(179, 136, 255, 0.1);
   --glass-tint: transparent;
+  --text-on-active: #ffffff;
 
   --glass-bg: rgba(255, 255, 255, 0.02);
   --glass-bg-hover: rgba(255, 255, 255, 0.05);
@@ -316,11 +310,6 @@ body {
 
 .glass:hover::before {
   opacity: 0.45;
-}
-
-/* Heavy glass — more opaque, more blur */
-.glass-solid {
-  background: rgba(255, 255, 255, 0.1);
 }
 
 /* Edge illumination is rendered on the canvas layer for maximum performance */
@@ -521,7 +510,7 @@ body {
     inset 0 1px 0 var(--specular-top);
 }
 
-.search-input:focus ~ .search-icon {
+.search-container:focus-within .search-icon {
   color: var(--accent-active);
 }
 
@@ -1030,23 +1019,39 @@ body {
   transition: all var(--dur-normal) var(--ease-out);
   transition-property: background-color, border-color, color, fill, stroke, opacity, box-shadow, transform, filter;
 }
-.btn:active { transform: scale(0.96); }
+.btn:active:not(:disabled) { transform: scale(0.96); }
+.btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
 
 .btn-ghost {
   color: var(--text-secondary);
   background: var(--glass-bg);
   border: 1px solid var(--glass-border);
 }
-.btn-ghost:hover { background: var(--glass-bg-hover); }
+.btn-ghost:hover:not(:disabled) { background: var(--glass-bg-hover); }
 
 .btn-primary {
-  color: #fff;
+  color: var(--text-on-active);
   background: var(--accent-active);
   font-weight: 600;
 }
-.btn-primary:hover {
+.btn-primary:hover:not(:disabled) {
   filter: brightness(1.1);
   box-shadow: 0 4px 16px var(--accent-active-glow);
+}
+
+.form-error {
+  color: var(--accent-haematology);
+  font-size: 0.8rem;
+  margin: 0;
+}
+
+.link-input:disabled,
+.request-textarea:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 /* ─────────────────────────────────────────────
@@ -1085,7 +1090,6 @@ body {
   font-weight: 500;
   color: var(--accent-active);
   text-decoration: none;
-  margin-left: 12px;
 }
 .timeline-link:hover { text-decoration: underline; }
 
@@ -1244,14 +1248,19 @@ body {
   transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out);
 }
 
-.request-type-btn:hover {
+.request-type-btn:hover:not(:disabled) {
   background: var(--glass-bg-hover);
   border-color: var(--glass-border-hover);
   color: var(--text-primary);
 }
 
-.request-type-btn:active {
+.request-type-btn:active:not(:disabled) {
   transform: scale(0.96);
+}
+
+.request-type-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 .request-type-btn.active {
@@ -1342,10 +1351,6 @@ body {
 
 /* ── Anatomical Pathology (Blue) ── */
 [data-subject="pathology"] {
-  --page-bg-mesh-1: rgba(33, 150, 243, 0.22);
-  --page-bg-mesh-2: rgba(66, 165, 245, 0.16);
-  --page-bg-mesh-3: rgba(3, 169, 244, 0.12);
-  --page-bg-mesh-4: rgba(100, 180, 255, 0.10);
   --accent-active: var(--accent-pathology);
   --accent-active-soft: var(--accent-pathology-soft);
   --accent-active-glow: rgba(33, 150, 243, 0.25);
@@ -1353,10 +1358,6 @@ body {
   --glass-tint: rgba(33, 150, 243, 0.02);
 }
 [data-theme="dark"][data-subject="pathology"] {
-  --page-bg-mesh-1: rgba(33, 150, 243, 0.14);
-  --page-bg-mesh-2: rgba(66, 165, 245, 0.10);
-  --page-bg-mesh-3: rgba(3, 169, 244, 0.07);
-  --page-bg-mesh-4: rgba(100, 180, 255, 0.05);
   --accent-active: var(--accent-pathology);
   --accent-active-soft: var(--accent-pathology-soft);
   --accent-active-glow: rgba(66, 165, 245, 0.2);
@@ -1366,34 +1367,24 @@ body {
 
 /* ── Chemical Pathology (Amber) ── */
 [data-subject="chemistry"] {
-  --page-bg-mesh-1: rgba(255, 152, 0, 0.20);
-  --page-bg-mesh-2: rgba(255, 183, 77, 0.16);
-  --page-bg-mesh-3: rgba(255, 193, 7, 0.12);
-  --page-bg-mesh-4: rgba(255, 167, 38, 0.09);
   --accent-active: var(--accent-chemistry);
   --accent-active-soft: var(--accent-chemistry-soft);
   --accent-active-glow: rgba(255, 152, 0, 0.25);
   --accent-active-ring: rgba(255, 152, 0, 0.12);
   --glass-tint: rgba(255, 152, 0, 0.02);
+  --text-on-active: #1a1a2e;
 }
 [data-theme="dark"][data-subject="chemistry"] {
-  --page-bg-mesh-1: rgba(255, 152, 0, 0.12);
-  --page-bg-mesh-2: rgba(255, 183, 77, 0.09);
-  --page-bg-mesh-3: rgba(255, 193, 7, 0.06);
-  --page-bg-mesh-4: rgba(255, 167, 38, 0.05);
   --accent-active: var(--accent-chemistry);
   --accent-active-soft: var(--accent-chemistry-soft);
   --accent-active-glow: rgba(255, 183, 77, 0.2);
   --accent-active-ring: rgba(255, 183, 77, 0.1);
   --glass-tint: rgba(255, 183, 77, 0.015);
+  --text-on-active: #1a1a2e;
 }
 
 /* ── Haematology (Red/Crimson) ── */
 [data-subject="haematology"] {
-  --page-bg-mesh-1: rgba(229, 57, 53, 0.18);
-  --page-bg-mesh-2: rgba(244, 67, 54, 0.14);
-  --page-bg-mesh-3: rgba(239, 83, 80, 0.10);
-  --page-bg-mesh-4: rgba(255, 82, 82, 0.08);
   --accent-active: var(--accent-haematology);
   --accent-active-soft: var(--accent-haematology-soft);
   --accent-active-glow: rgba(229, 57, 53, 0.25);
@@ -1401,10 +1392,6 @@ body {
   --glass-tint: rgba(229, 57, 53, 0.02);
 }
 [data-theme="dark"][data-subject="haematology"] {
-  --page-bg-mesh-1: rgba(239, 83, 80, 0.13);
-  --page-bg-mesh-2: rgba(244, 67, 54, 0.09);
-  --page-bg-mesh-3: rgba(229, 57, 53, 0.06);
-  --page-bg-mesh-4: rgba(255, 82, 82, 0.05);
   --accent-active: var(--accent-haematology);
   --accent-active-soft: var(--accent-haematology-soft);
   --accent-active-glow: rgba(239, 83, 80, 0.2);
@@ -1414,34 +1401,24 @@ body {
 
 /* ── Medical Microbiology (Green/Emerald) ── */
 [data-subject="microbiology"] {
-  --page-bg-mesh-1: rgba(0, 200, 83, 0.18);
-  --page-bg-mesh-2: rgba(105, 240, 174, 0.14);
-  --page-bg-mesh-3: rgba(0, 230, 118, 0.10);
-  --page-bg-mesh-4: rgba(76, 175, 80, 0.09);
   --accent-active: var(--accent-microbiology);
   --accent-active-soft: var(--accent-microbiology-soft);
   --accent-active-glow: rgba(0, 200, 83, 0.25);
   --accent-active-ring: rgba(0, 200, 83, 0.12);
   --glass-tint: rgba(0, 200, 83, 0.02);
+  --text-on-active: #1a1a2e;
 }
 [data-theme="dark"][data-subject="microbiology"] {
-  --page-bg-mesh-1: rgba(105, 240, 174, 0.12);
-  --page-bg-mesh-2: rgba(0, 200, 83, 0.09);
-  --page-bg-mesh-3: rgba(0, 230, 118, 0.06);
-  --page-bg-mesh-4: rgba(76, 175, 80, 0.04);
   --accent-active: var(--accent-microbiology);
   --accent-active-soft: var(--accent-microbiology-soft);
   --accent-active-glow: rgba(105, 240, 174, 0.2);
   --accent-active-ring: rgba(105, 240, 174, 0.1);
   --glass-tint: rgba(105, 240, 174, 0.015);
+  --text-on-active: #1a1a2e;
 }
 
 /* ── Pharmacology (Purple/Violet) — default ── */
 [data-subject="pharmacology"] {
-  --page-bg-mesh-1: rgba(124, 77, 255, 0.20);
-  --page-bg-mesh-2: rgba(179, 136, 255, 0.16);
-  --page-bg-mesh-3: rgba(149, 117, 205, 0.12);
-  --page-bg-mesh-4: rgba(103, 58, 183, 0.09);
   --accent-active: var(--accent-pharmacology);
   --accent-active-soft: var(--accent-pharmacology-soft);
   --accent-active-glow: rgba(124, 77, 255, 0.25);
@@ -1449,10 +1426,6 @@ body {
   --glass-tint: rgba(124, 77, 255, 0.02);
 }
 [data-theme="dark"][data-subject="pharmacology"] {
-  --page-bg-mesh-1: rgba(179, 136, 255, 0.13);
-  --page-bg-mesh-2: rgba(124, 77, 255, 0.10);
-  --page-bg-mesh-3: rgba(149, 117, 205, 0.06);
-  --page-bg-mesh-4: rgba(103, 58, 183, 0.05);
   --accent-active: var(--accent-pharmacology);
   --accent-active-soft: var(--accent-pharmacology-soft);
   --accent-active-glow: rgba(179, 136, 255, 0.2);
@@ -1486,12 +1459,18 @@ body {
 /* ─────────────────────────────────────────────
    EASTER EGG VISUAL REWARD
    ───────────────────────────────────────────── */
-body.easter-egg .mesh-bg .orb {
-  animation-duration: 4s !important; /* Speed up drastically */
-  opacity: 0.8 !important; /* Make much more vibrant */
+@keyframes easter-sheen {
+  0% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
 }
 
-body.easter-egg .mesh-bg .orb-1 { background: radial-gradient(circle, #ff0055 0%, transparent 60%) !important; }
-body.easter-egg .mesh-bg .orb-2 { background: radial-gradient(circle, #00ffaa 0%, transparent 60%) !important; }
-body.easter-egg .mesh-bg .orb-3 { background: radial-gradient(circle, #5500ff 0%, transparent 60%) !important; }
-body.easter-egg .mesh-bg .orb-4 { background: radial-gradient(circle, #ffff00 0%, transparent 60%) !important; }
+body.easter-egg .brand-title {
+  background: linear-gradient(90deg, #42a5f5, #b388ff, #69f0ae, #ffb74d, #42a5f5);
+  background-size: 200% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 0 14px var(--accent-active-glow));
+  animation: easter-sheen 4s ease infinite;
+}
