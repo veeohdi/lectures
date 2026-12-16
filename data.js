@@ -418,14 +418,6 @@ const initialData = [
             color: "bg-purple-50 border-purple-200 text-purple-800",
             sections: [
               {
-                instructor: "General Notes",
-                topics: [
-                  { id: 'ph-missing', title: "Missing Pharmacology Notes may be found here", gdoc: "https://docs.google.com/document/d/1nBKHJ9ynTQeNuT7oVA8oxxgZj-Px_68T_RIioPQYUrA/edit?usp=sharing", nlm: "" },
-                     // ADD NEW TOPIC RIGHT HERE:
-                //{ id: 'cp11', title: "My Brand New Topic", gdoc: "https://...", nlm: "https://..." },
-                ]
-              },
-              {
                 instructor: "HOD Dr. P.U. Agasi",
                 topics: [
                   { id: 'ph1', title: "Intro to Pharmacology", gdoc: "https://docs.google.com/document/d/1qCroISEmYbu2ASx6gQNkEUSMzyxVt36eYxcpnFqUWz8/edit?usp=sharing", nlm: "https://notebooklm.google.com/notebook/f02430ba-1276-498d-85b7-2f5726c5db25", slide: "https://drive.google.com/file/d/16fzJTa8707C_s6XBjpondbNVlItZV3Hn/view" },
