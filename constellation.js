@@ -3,6 +3,7 @@ class Constellation {
     this.canvas = document.getElementById(canvasId);
     if (!this.canvas) return;
     this.ctx = this.canvas.getContext('2d', { alpha: true });
+    if (!this.ctx) return;
 
     this.particles = [];
     this.particleCount = 80;
@@ -11,6 +12,11 @@ class Constellation {
     this.mouse = { x: -9999, y: -9999 };
     this.smoothMouse = { x: -9999, y: -9999 };
     this.mouseActive = false;
+
+    this.lastWidth = 0;
+    this.lastHeight = 0;
+    this.lastFrameTime = performance.now();
+    this.rafId = null;
 
     // Pre-computed color map to avoid string parsing in the hot loop
     this.colorMap = {
@@ -23,23 +29,22 @@ class Constellation {
     };
     this.currentColor = this.colorMap[''];
 
-    // Cache card bounding rects (updated on scroll/resize, not every frame)
-    this.cardRects = [];
-    this.cardRectsStale = true;
-
     // Cache DOM attributes to avoid querying every frame
     this.isLight = document.documentElement.getAttribute('data-theme') === 'light';
-    this.isLiteMode = document.body.classList.contains('lite-mode');
     this.subject = document.documentElement.getAttribute('data-subject') || '';
+    this.isEasterEgg = document.body.classList.contains('easter-egg');
+
+    this._motionQuery = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+    this.prefersReducedMotion = this._motionQuery ? this._motionQuery.matches : false;
 
     this.init();
     this._boundAnimate = this.animate.bind(this);
-    requestAnimationFrame(this._boundAnimate);
+    this.startLoop();
 
     // --- Event listeners ---
     window.addEventListener('resize', () => {
       this.resize();
-      this.cardRectsStale = true;
+      if (this.prefersReducedMotion) this.drawFrame(0);
     });
 
     // Use passive listeners for maximum scroll/move perf
@@ -53,45 +58,105 @@ class Constellation {
       }
     }, { passive: true });
 
-    window.addEventListener('mouseleave', () => {
+    const clearMouse = () => {
       this.mouseActive = false;
       this.mouse.x = -9999;
       this.mouse.y = -9999;
       this.smoothMouse.x = -9999;
       this.smoothMouse.y = -9999;
-    }, { passive: true });
+    };
+    document.addEventListener('mouseleave', clearMouse, { passive: true });
+    window.addEventListener('blur', clearMouse, { passive: true });
 
-    window.addEventListener('scroll', () => {
-      this.cardRectsStale = true;
-    }, { passive: true });
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        this.stopLoop();
+      } else {
+        this.lastFrameTime = performance.now();
+        this.startLoop();
+      }
+    });
 
-    // Observe DOM changes (subject filter changes card count)
-    this._mutObs = new MutationObserver(() => { 
-      this.cardRectsStale = true; 
+    if (this._motionQuery) {
+      const onMotionChange = (e) => {
+        this.prefersReducedMotion = e.matches;
+        if (this.prefersReducedMotion) {
+          this.stopLoop();
+          this.drawFrame(0);
+        } else {
+          this.lastFrameTime = performance.now();
+          this.startLoop();
+        }
+      };
+      if (this._motionQuery.addEventListener) {
+        this._motionQuery.addEventListener('change', onMotionChange);
+      } else if (this._motionQuery.addListener) {
+        this._motionQuery.addListener(onMotionChange);
+      }
+    }
+
+    // Observe DOM theme/subject/easter-egg attribute changes
+    this._mutObs = new MutationObserver(() => {
       this.isLight = document.documentElement.getAttribute('data-theme') === 'light';
-      this.isLiteMode = document.body.classList.contains('lite-mode');
       this.subject = document.documentElement.getAttribute('data-subject') || '';
+      this.isEasterEgg = document.body.classList.contains('easter-egg');
+      if (this.prefersReducedMotion) this.drawFrame(0);
     });
     this._mutObs.observe(document.documentElement, {
-      attributes: true, attributeFilter: ['data-theme', 'data-subject', 'class']
+      attributes: true, attributeFilter: ['data-theme', 'data-subject']
     });
-    this._mutObs.observe(document.getElementById('root') || document.body, {
-      childList: true, subtree: true
+    this._mutObs.observe(document.body, {
+      attributes: true, attributeFilter: ['class']
     });
   }
 
+  startLoop() {
+    if (this.prefersReducedMotion) {
+      this.drawFrame(0);
+      return;
+    }
+    if (!this.rafId) {
+      this.lastFrameTime = performance.now();
+      this.rafId = requestAnimationFrame(this._boundAnimate);
+    }
+  }
+
+  stopLoop() {
+    if (this.rafId) {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = null;
+    }
+  }
+
   resize() {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
     const dpr = window.devicePixelRatio || 1;
-    this.canvas.width = window.innerWidth * dpr;
-    this.canvas.height = window.innerHeight * dpr;
-    this.canvas.style.width = window.innerWidth + 'px';
-    this.canvas.style.height = window.innerHeight + 'px';
+    this.canvas.width = w * dpr;
+    this.canvas.height = h * dpr;
+    this.canvas.style.width = w + 'px';
+    this.canvas.style.height = h + 'px';
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-    const area = window.innerWidth * window.innerHeight;
-    this.particleCount = Math.min(Math.floor(area / 15000), 120);
-    this.particles = [];
-    this.createParticles();
+    const widthChanged = w !== this.lastWidth;
+    const largeHeightChange = Math.abs(h - this.lastHeight) > 150;
+    const needsRecreate = this.particles.length === 0 || widthChanged || largeHeightChange;
+
+    this.lastWidth = w;
+    this.lastHeight = h;
+
+    if (needsRecreate) {
+      const area = w * h;
+      this.particleCount = Math.min(Math.floor(area / 15000), 120);
+      this.particles = [];
+      this.createParticles();
+    } else {
+      for (let i = 0; i < this.particles.length; i++) {
+        const p = this.particles[i];
+        if (p.x > w) p.x = w;
+        if (p.y > h) p.y = h;
+      }
+    }
   }
 
   init() {
@@ -112,102 +177,32 @@ class Constellation {
     }
   }
 
-  updateCardRects() {
-    this.cardRects = [];
-    const cards = document.querySelectorAll('.glass-glow');
-    for (let i = 0; i < cards.length; i++) {
-      const el = cards[i];
-      const r = el.getBoundingClientRect();
-      // Only include cards that are visible in the viewport
-      if (r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < window.innerHeight) {
-        // Hardcoded border-radius for extreme performance (avoids getComputedStyle thrashing)
-        const br = 26;
-        // Check if the card has actually animated into view via inline style
-        const op = parseFloat(el.style.opacity || 1);
-        if (op < 0.1) continue;
-        this.cardRects.push({
-          left: r.left,
-          top: r.top,
-          right: r.right,
-          bottom: r.bottom,
-          w: r.width,
-          h: r.height,
-          radius: br
-        });
-      }
+  getActiveColor(now) {
+    if (this.isEasterEgg) {
+      const t = now * 0.0012;
+      return [
+        Math.round(128 + 127 * Math.sin(t)),
+        Math.round(128 + 127 * Math.sin(t + 2.094)),
+        Math.round(128 + 127 * Math.sin(t + 4.189))
+      ];
     }
+    return this.colorMap[this.subject] || this.colorMap[''];
   }
 
-  // Helper: trace a rounded rect path
-  roundedRectPath(ctx, x, y, w, h, r) {
-    r = Math.min(r, w / 2, h / 2);
-    ctx.moveTo(x + r, y);
-    ctx.lineTo(x + w - r, y);
-    ctx.arcTo(x + w, y, x + w, y + r, r);
-    ctx.lineTo(x + w, y + h - r);
-    ctx.arcTo(x + w, y + h, x + w - r, y + h, r);
-    ctx.lineTo(x + r, y + h);
-    ctx.arcTo(x, y + h, x, y + h - r, r);
-    ctx.lineTo(x, y + r);
-    ctx.arcTo(x, y, x + r, y, r);
-    ctx.closePath();
+  animate(now) {
+    this.rafId = null;
+    if (this.prefersReducedMotion || document.hidden) return;
+
+    const dt = Math.min((now - this.lastFrameTime) / 16.667, 3);
+    this.lastFrameTime = now;
+    this.drawFrame(dt, now);
+
+    this.rafId = requestAnimationFrame(this._boundAnimate);
   }
 
-  drawCardEdgeGlow(mx, my, color) {
-    const glowRange = 220;
-    const ctx = this.ctx;
-
-    for (let i = 0; i < this.cardRects.length; i++) {
-      const r = this.cardRects[i];
-
-      // Quick reject: skip cards far from mouse
-      const nearestX = Math.max(r.left, Math.min(mx, r.right));
-      const nearestY = Math.max(r.top, Math.min(my, r.bottom));
-      const dx = mx - nearestX;
-      const dy = my - nearestY;
-      const distSq = dx * dx + dy * dy;
-      if (distSq > glowRange * glowRange) continue;
-
-      const dist = Math.sqrt(distSq);
-      const intensity = 1 - (dist / glowRange);
-
-      // Mix towards white for the hot center
-      const mixR = color[0] + (255 - color[0]) * intensity | 0;
-      const mixG = color[1] + (255 - color[1]) * intensity | 0;
-      const mixB = color[2] + (255 - color[2]) * intensity | 0;
-
-      ctx.save();
-
-      // Create a "border only" clip using rounded rects with evenodd
-      const bw = 1.5; // border glow width
-      const rad = r.radius;
-      ctx.beginPath();
-      // Outer rounded rect (clockwise)
-      this.roundedRectPath(ctx, r.left - 1, r.top - 1, r.w + 2, r.h + 2, rad + 1);
-      // Inner rounded rect (counter-clockwise via reversed winding)
-      this.roundedRectPath(ctx, r.left + bw, r.top + bw, r.w - bw * 2, r.h - bw * 2, Math.max(rad - bw, 0));
-      ctx.clip('evenodd');
-
-      const grad = ctx.createRadialGradient(mx, my, 0, mx, my, glowRange);
-      grad.addColorStop(0, 'rgba(' + mixR + ',' + mixG + ',' + mixB + ',' + (0.9 * intensity) + ')');
-      grad.addColorStop(0.4, 'rgba(' + color[0] + ',' + color[1] + ',' + color[2] + ',' + (0.5 * intensity) + ')');
-      grad.addColorStop(1, 'rgba(' + color[0] + ',' + color[1] + ',' + color[2] + ',0)');
-      ctx.fillStyle = grad;
-      ctx.fillRect(r.left - 2, r.top - 2, r.w + 4, r.h + 4);
-
-      ctx.restore();
-    }
-  }
-
-  animate() {
-    requestAnimationFrame(this._boundAnimate);
-
-    if (this.isLiteMode) return;
+  drawFrame(dt, now = performance.now()) {
     const isLight = this.isLight;
-
-    // Update subject color (cheap string lookup, no parsing)
-    const subject = this.subject;
-    this.currentColor = this.colorMap[subject] || this.colorMap[''];
+    this.currentColor = this.getActiveColor(now);
     const cc = this.currentColor;
 
     const w = window.innerWidth;
@@ -215,9 +210,10 @@ class Constellation {
     this.ctx.clearRect(0, 0, w, h);
 
     // Smooth mouse lerp
-    if (this.mouseActive) {
-      this.smoothMouse.x += (this.mouse.x - this.smoothMouse.x) * 0.15;
-      this.smoothMouse.y += (this.mouse.y - this.smoothMouse.y) * 0.15;
+    if (this.mouseActive && dt > 0) {
+      const lerp = 1 - Math.pow(1 - 0.15, dt);
+      this.smoothMouse.x += (this.mouse.x - this.smoothMouse.x) * lerp;
+      this.smoothMouse.y += (this.mouse.y - this.smoothMouse.y) * lerp;
     }
 
     const smx = this.smoothMouse.x;
@@ -227,18 +223,21 @@ class Constellation {
     const mouseDist = this.mouseDistance;
 
     // --- Draw particles ---
-    // First pass: batch non-glowing particles into a single path
     const baseAlpha = 0.3;
     this.ctx.beginPath();
     const glowParticles = [];
-    
+
     for (let i = 0; i < this.particles.length; i++) {
       const p = this.particles[i];
 
-      p.x += p.vx;
-      p.y += p.vy;
-      if (p.x < 0 || p.x > w) p.vx *= -1;
-      if (p.y < 0 || p.y > h) p.vy *= -1;
+      if (dt > 0) {
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        if (p.x < 0) { p.x = 0; p.vx = Math.abs(p.vx); }
+        else if (p.x > w) { p.x = w; p.vx = -Math.abs(p.vx); }
+        if (p.y < 0) { p.y = 0; p.vy = Math.abs(p.vy); }
+        else if (p.y > h) { p.y = h; p.vy = -Math.abs(p.vy); }
+      }
 
       // Mouse proximity
       let glowFactor = 0;
@@ -249,18 +248,16 @@ class Constellation {
         if (d < mouseDist) {
           glowFactor = 1 - (d / mouseDist);
         }
-        // Subtle repel
-        if (d < 100 && d > 0) {
-          p.x += dx * 0.01;
-          p.y += dy * 0.01;
+        // Subtle repel with bounds clamping
+        if (dt > 0 && d < 100 && d > 0) {
+          p.x = Math.max(0, Math.min(w, p.x + dx * 0.01 * dt));
+          p.y = Math.max(0, Math.min(h, p.y + dy * 0.01 * dt));
         }
       }
 
       if (glowFactor > 0.05) {
-        // Save for individual draw (needs unique color/glow)
-        glowParticles.push({ p, glowFactor, idx: i });
+        glowParticles.push({ p, glowFactor });
       } else {
-        // Batch into single path
         this.ctx.moveTo(p.x + p.baseRadius, p.y);
         this.ctx.arc(p.x, p.y, p.baseRadius, 0, 6.2832);
       }
@@ -272,7 +269,7 @@ class Constellation {
       : 'rgba(' + cc[0] + ',' + cc[1] + ',' + cc[2] + ',' + baseAlpha + ')';
     this.ctx.fill();
 
-    // Second pass: draw glowing particles individually (they need unique styles)
+    // Second pass: draw glowing particles individually
     for (let g = 0; g < glowParticles.length; g++) {
       const { p, glowFactor } = glowParticles[g];
       const radius = p.baseRadius + glowFactor * 3.5;
@@ -302,7 +299,6 @@ class Constellation {
     for (let i = 0; i < this.particles.length; i++) {
       const p = this.particles[i];
 
-      // Inter-particle lines
       for (let j = i + 1; j < this.particles.length; j++) {
         const p2 = this.particles[j];
         const dx = p.x - p2.x;
@@ -322,7 +318,6 @@ class Constellation {
         }
       }
 
-      // Line to mouse
       if (mouseActive) {
         const dx = p.x - smx;
         const dy = p.y - smy;
@@ -340,8 +335,6 @@ class Constellation {
         }
       }
     }
-
-    // --- Edge glow on cards removed ---
   }
 }
 

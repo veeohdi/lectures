@@ -6,10 +6,104 @@ const {
   useRef,
   useCallback
 } = React;
+const MOTION_PROPS = new Set(['initial', 'animate', 'exit', 'whileInView', 'viewport', 'transition', 'layout', 'layoutId', 'variants', 'whileHover', 'whileTap']);
+const motionFallback = new Proxy({}, {
+  get: (_, tag) => React.forwardRef((props, ref) => {
+    const cleanProps = {
+      ref
+    };
+    for (const k in props) {
+      if (!MOTION_PROPS.has(k)) cleanProps[k] = props[k];
+    }
+    return React.createElement(tag, cleanProps);
+  })
+});
 const {
   motion,
   AnimatePresence
-} = window.Motion;
+} = window.Motion || {
+  motion: motionFallback,
+  AnimatePresence: ({
+    children
+  }) => children
+};
+
+/* ─── HELPERS ─── */
+const CUSTOM_LINKS_STORAGE_KEY = 'medvault-custom-links';
+function isValidHttpUrl(value) {
+  if (typeof value !== 'string') return false;
+  const trimmed = value.trim();
+  if (!trimmed) return false;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
+    const host = parsed.hostname;
+    if (!host || !host.includes('.') || host === '...' || host.includes('..')) return false;
+    return true;
+  } catch {
+    return false;
+  }
+}
+function fuzzyMatch(text, query) {
+  if (!query) return true;
+  const hay = text.toLowerCase();
+  const needle = query.toLowerCase();
+  if (hay.includes(needle)) return true;
+  let qi = 0;
+  for (let i = 0; i < hay.length && qi < needle.length; i++) {
+    if (hay[i] === needle[qi]) qi++;
+  }
+  return qi === needle.length;
+}
+function safeGetStorage(key) {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+function safeSetStorage(key, value) {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // Ignore storage errors in restricted contexts
+  }
+}
+function loadInitialLectureData() {
+  const base = typeof initialData !== 'undefined' ? initialData : [];
+  let savedLinks = {};
+  try {
+    const raw = safeGetStorage(CUSTOM_LINKS_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object') savedLinks = parsed;
+    }
+  } catch {
+    savedLinks = {};
+  }
+  return base.map(subj => ({
+    ...subj,
+    sections: subj.sections.map(sec => ({
+      ...sec,
+      topics: sec.topics.map(topic => {
+        const customG = savedLinks[`${topic.id}:gdoc`];
+        const customN = savedLinks[`${topic.id}:nlm`];
+        if (!customG && !customN) return {
+          ...topic
+        };
+        return {
+          ...topic,
+          ...(isValidHttpUrl(customG) ? {
+            gdoc: customG
+          } : {}),
+          ...(isValidHttpUrl(customN) ? {
+            nlm: customN
+          } : {})
+        };
+      })
+    }))
+  }));
+}
 
 /* ─── SVG ICONS ─── */
 const Icon = ({
@@ -262,8 +356,8 @@ function useTheme() {
     const next = theme === 'light' ? 'dark' : 'light';
     setTheme(next);
     document.documentElement.setAttribute('data-theme', next);
-    localStorage.setItem('medvault-theme', next);
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', next === 'dark' ? '#08080f' : '#f0f2f7');
+    safeSetStorage('medvault-theme', next);
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', next === 'dark' ? '#08080f' : '#d8dce6');
   }, [theme]);
   return {
     theme,
@@ -274,36 +368,43 @@ function useTheme() {
 /* ─── EASTER EGG HOOK ─── */
 function useEasterEggs() {
   const [easterEggFound, setEasterEggFound] = useState(false);
-  const [clickCount, setClickCount] = useState(0);
   useEffect(() => {
     const konami = ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowLeft', 'ArrowRight', 'b', 'a'];
     let idx = 0;
     const handler = e => {
-      if (e.key === konami[idx]) {
+      const key = e.key.toLowerCase();
+      if (key === konami[idx].toLowerCase()) {
         idx++;
         if (idx === konami.length) {
           setEasterEggFound(true);
           idx = 0;
         }
+      } else if (idx === 2 && key === 'arrowup') {
+        idx = 2;
       } else {
-        idx = 0;
+        idx = key === konami[0].toLowerCase() ? 1 : 0;
       }
     };
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
   }, []);
+  const clickCountRef = useRef(0);
   const clickTimeout = useRef(null);
   const handleLogoClick = useCallback(() => {
-    setClickCount(c => {
-      const nc = c + 1;
-      if (nc >= 5) {
-        setEasterEggFound(true);
-        return 0;
-      }
-      return nc;
-    });
+    clickCountRef.current += 1;
+    if (clickCountRef.current >= 5) {
+      clickCountRef.current = 0;
+      clearTimeout(clickTimeout.current);
+      setEasterEggFound(true);
+      return;
+    }
     clearTimeout(clickTimeout.current);
-    clickTimeout.current = setTimeout(() => setClickCount(0), 2000);
+    clickTimeout.current = setTimeout(() => {
+      clickCountRef.current = 0;
+    }, 2000);
+  }, []);
+  useEffect(() => {
+    return () => clearTimeout(clickTimeout.current);
   }, []);
   useEffect(() => {
     if (easterEggFound) {
@@ -324,10 +425,18 @@ function EasterEggModal({
   onClose
 }) {
   const [name, setName] = useState('');
-  const [status, setStatus] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isSent, setIsSent] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
+  const closeTimer = useRef(null);
+  useEffect(() => {
+    return () => clearTimeout(closeTimer.current);
+  }, []);
   const handleSubmit = async e => {
     e.preventDefault();
-    setStatus('Sending...');
+    if (isSubmitting || isSent) return;
+    setIsSubmitting(true);
+    setErrorMsg('');
     try {
       const response = await fetch("https://formspree.io/f/xqeogvan", {
         method: "POST",
@@ -336,24 +445,38 @@ function EasterEggModal({
           "Content-Type": "application/json"
         },
         body: JSON.stringify({
-          Name: name || 'Anonymous',
+          Name: name.trim() || 'Anonymous',
           message: "I found the MedVault Easter Egg!"
         })
       });
       if (response.ok) {
-        setStatus('Sent! 🎉');
-        setTimeout(() => onClose(), 1500);
+        setIsSent(true);
+        closeTimer.current = setTimeout(() => onClose(), 1500);
       } else {
-        setStatus('Error sending.');
+        setErrorMsg('Could not send — please try again.');
       }
     } catch (err) {
-      setStatus('Error sending.');
+      setErrorMsg('Could not send — please try again.');
+    } finally {
+      setIsSubmitting(false);
     }
   };
-  return /*#__PURE__*/React.createElement("div", {
+  return /*#__PURE__*/React.createElement(motion.div, {
+    initial: {
+      opacity: 0
+    },
+    animate: {
+      opacity: 1
+    },
+    exit: {
+      opacity: 0
+    },
     className: "modal-overlay",
-    onClick: onClose
+    onClick: e => e.target === e.currentTarget && onClose()
   }, /*#__PURE__*/React.createElement(motion.div, {
+    role: "dialog",
+    "aria-modal": "true",
+    "aria-labelledby": "easter-egg-title",
     initial: {
       scale: 0.94,
       y: 12
@@ -366,18 +489,25 @@ function EasterEggModal({
       scale: 0.94,
       y: 12
     },
-    className: "modal-panel",
-    onClick: e => e.stopPropagation()
+    transition: {
+      type: "spring",
+      damping: 28,
+      stiffness: 380
+    },
+    className: "modal-panel"
   }, /*#__PURE__*/React.createElement("div", {
     className: "glass-bg",
     "aria-hidden": "true"
   }), /*#__PURE__*/React.createElement("div", {
     className: "modal-header"
   }, /*#__PURE__*/React.createElement("h2", {
+    id: "easter-egg-title",
     className: "modal-title"
   }, "\uD83C\uDF89 You found a secret!"), /*#__PURE__*/React.createElement("button", {
+    type: "button",
     className: "modal-close",
-    onClick: onClose
+    onClick: onClose,
+    "aria-label": "Close"
   }, /*#__PURE__*/React.createElement(IconX, {
     size: 15
   }))), /*#__PURE__*/React.createElement("div", {
@@ -399,19 +529,25 @@ function EasterEggModal({
     }
   }, /*#__PURE__*/React.createElement("input", {
     type: "text",
-    className: "search-input",
+    className: "link-input",
+    style: {
+      marginBottom: 0
+    },
     placeholder: "Your name (optional)",
     value: name,
-    onChange: e => setName(e.target.value),
-    disabled: !!status
-  }), /*#__PURE__*/React.createElement("button", {
-    type: "submit",
-    className: "resource-link gdoc",
-    style: {
-      justifyContent: 'center'
+    onChange: e => {
+      setName(e.target.value);
+      if (errorMsg) setErrorMsg('');
     },
-    disabled: !!status
-  }, status || 'Let them know!')))));
+    disabled: isSubmitting || isSent
+  }), errorMsg && /*#__PURE__*/React.createElement("p", {
+    className: "form-error",
+    role: "alert"
+  }, errorMsg), /*#__PURE__*/React.createElement("button", {
+    type: "submit",
+    className: "btn btn-primary",
+    disabled: isSubmitting || isSent
+  }, isSent ? 'Sent! 🎉' : isSubmitting ? 'Sending...' : 'Let them know!')))));
 }
 
 /* ─── REQUEST UPDATE MODAL ─── */
@@ -422,7 +558,13 @@ function RequestUpdateModal({
   const [name, setName] = useState('');
   const [reqType, setReqType] = useState('new_topic');
   const [message, setMessage] = useState('');
-  const [status, setStatus] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isSent, setIsSent] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
+  const closeTimer = useRef(null);
+  useEffect(() => {
+    return () => clearTimeout(closeTimer.current);
+  }, []);
   const reqTypes = [{
     value: 'new_topic',
     label: '📚 Request a new topic'
@@ -441,8 +583,9 @@ function RequestUpdateModal({
   }];
   const handleSubmit = async e => {
     e.preventDefault();
-    if (!message.trim()) return;
-    setStatus('Sending...');
+    if (!message.trim() || isSubmitting || isSent) return;
+    setIsSubmitting(true);
+    setErrorMsg('');
     try {
       const response = await fetch("https://formspree.io/f/xqeogvan", {
         method: "POST",
@@ -451,21 +594,23 @@ function RequestUpdateModal({
           "Content-Type": "application/json"
         },
         body: JSON.stringify({
-          Name: name || 'Anonymous',
+          Name: name.trim() || 'Anonymous',
           type: reqTypes.find(r => r.value === reqType)?.label || reqType,
           message: message.trim(),
           source: 'MedVault Request Form'
         })
       });
       if (response.ok) {
-        setStatus('sent');
+        setIsSent(true);
         showToast('Request submitted! 🎉');
-        setTimeout(() => onClose(), 1200);
+        closeTimer.current = setTimeout(() => onClose(), 1200);
       } else {
-        setStatus('Error — please try again.');
+        setErrorMsg('Error — please try again.');
       }
     } catch (err) {
-      setStatus('Error — please try again.');
+      setErrorMsg('Error — please try again.');
+    } finally {
+      setIsSubmitting(false);
     }
   };
   return /*#__PURE__*/React.createElement(motion.div, {
@@ -481,6 +626,9 @@ function RequestUpdateModal({
     className: "modal-overlay",
     onClick: e => e.target === e.currentTarget && onClose()
   }, /*#__PURE__*/React.createElement(motion.div, {
+    role: "dialog",
+    "aria-modal": "true",
+    "aria-labelledby": "request-modal-title",
     initial: {
       scale: 0.94,
       y: 12
@@ -505,6 +653,7 @@ function RequestUpdateModal({
   }), /*#__PURE__*/React.createElement("div", {
     className: "modal-header"
   }, /*#__PURE__*/React.createElement("h2", {
+    id: "request-modal-title",
     className: "modal-title"
   }, /*#__PURE__*/React.createElement(IconMessageCircle, {
     size: 18,
@@ -512,6 +661,7 @@ function RequestUpdateModal({
       color: 'var(--accent-active)'
     }
   }), " Request an Update"), /*#__PURE__*/React.createElement("button", {
+    type: "button",
     className: "modal-close",
     onClick: onClose,
     "aria-label": "Close"
@@ -519,7 +669,7 @@ function RequestUpdateModal({
     size: 15
   }))), /*#__PURE__*/React.createElement("div", {
     className: "modal-body"
-  }, status === 'sent' ? /*#__PURE__*/React.createElement("div", {
+  }, isSent ? /*#__PURE__*/React.createElement("div", {
     className: "request-success"
   }, /*#__PURE__*/React.createElement("div", {
     className: "request-success-icon"
@@ -546,7 +696,7 @@ function RequestUpdateModal({
     placeholder: "e.g. John",
     value: name,
     onChange: e => setName(e.target.value),
-    disabled: !!status,
+    disabled: isSubmitting,
     style: {
       marginBottom: 0
     }
@@ -561,7 +711,7 @@ function RequestUpdateModal({
     type: "button",
     className: `request-type-btn ${reqType === rt.value ? 'active' : ''}`,
     onClick: () => setReqType(rt.value),
-    disabled: !!status
+    disabled: isSubmitting
   }, rt.label)))), /*#__PURE__*/React.createElement("div", {
     className: "request-field"
   }, /*#__PURE__*/React.createElement("label", {
@@ -572,28 +722,34 @@ function RequestUpdateModal({
     className: "request-textarea",
     placeholder: reqType === 'new_topic' ? 'e.g. "Antifungal drugs" under Pharmacology, Prof. Adu' : reqType === 'update_existing' ? 'e.g. The Haematology lecture on Anaemias needs the Google Docs link' : reqType === 'report_issue' ? 'Describe the issue you encountered...' : 'Tell us more...',
     value: message,
-    onChange: e => setMessage(e.target.value),
-    disabled: !!status,
+    onChange: e => {
+      setMessage(e.target.value);
+      if (errorMsg) setErrorMsg('');
+    },
+    disabled: isSubmitting,
     rows: 3
-  })), /*#__PURE__*/React.createElement("div", {
+  })), errorMsg && /*#__PURE__*/React.createElement("p", {
+    className: "form-error",
+    role: "alert"
+  }, errorMsg), /*#__PURE__*/React.createElement("div", {
     className: "modal-actions"
   }, /*#__PURE__*/React.createElement("button", {
     type: "button",
     className: "btn btn-ghost",
     onClick: onClose,
-    disabled: !!status
+    disabled: isSubmitting
   }, "Cancel"), /*#__PURE__*/React.createElement("button", {
     type: "submit",
     className: "btn btn-primary",
-    disabled: !!status || !message.trim()
-  }, status || 'Submit Request'))))));
+    disabled: isSubmitting || !message.trim()
+  }, isSubmitting ? 'Sending...' : 'Submit Request'))))));
 }
 
 /* ============================================
    MAIN APP
    ============================================ */
 function App() {
-  const [data, setData] = useState(typeof initialData !== 'undefined' ? initialData : []);
+  const [data, setData] = useState(loadInitialLectureData);
   const [searchTerm, setSearchTerm] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [activeSubject, setActiveSubject] = useState("All");
@@ -606,12 +762,14 @@ function App() {
     isOpen: false
   });
   const [newUrlInput, setNewUrlInput] = useState("");
+  const [linkError, setLinkError] = useState("");
   const [isChangelogOpen, setIsChangelogOpen] = useState(false);
   const [isRequestOpen, setIsRequestOpen] = useState(false);
   const [apiCommits, setApiCommits] = useState([]);
   const [isLoadingCommits, setIsLoadingCommits] = useState(false);
   const [commitError, setCommitError] = useState(null);
   const searchRef = useRef(null);
+  const commitsLoadedRef = useRef(false);
   const {
     theme,
     toggle: toggleTheme
@@ -625,59 +783,84 @@ function App() {
   // Debounce
   useEffect(() => {
     const timer = setTimeout(() => {
-      if (searchTerm.toLowerCase() === 'liquidglass') {
+      if (searchTerm.trim().toLowerCase() === 'liquidglass') {
         setEasterEggFound(true);
         setSearchTerm("");
+        setDebouncedSearch("");
+        return;
       }
       setDebouncedSearch(searchTerm);
     }, 300);
     return () => clearTimeout(timer);
   }, [searchTerm, setEasterEggFound]);
+  const closeLinkModal = useCallback(() => {
+    setLinkModal({
+      isOpen: false
+    });
+    setNewUrlInput("");
+    setLinkError("");
+  }, []);
 
-  // Cmd/Ctrl+K
+  // Cmd/Ctrl+K and Escape
   useEffect(() => {
     const handler = e => {
-      if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         searchRef.current?.focus();
       }
-      if (e.key === 'Escape' && document.activeElement === searchRef.current) {
-        setSearchTerm("");
-        searchRef.current?.blur();
+      if (e.key === 'Escape') {
+        if (linkModal.isOpen) {
+          closeLinkModal();
+        } else if (isChangelogOpen) {
+          setIsChangelogOpen(false);
+        } else if (isRequestOpen) {
+          setIsRequestOpen(false);
+        } else if (easterEggFound) {
+          setEasterEggFound(false);
+        } else if (document.activeElement === searchRef.current) {
+          setSearchTerm("");
+          searchRef.current?.blur();
+        }
       }
     };
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
-  }, []);
+  }, [linkModal.isOpen, isChangelogOpen, isRequestOpen, easterEggFound, closeLinkModal, setEasterEggFound]);
 
   // GitHub commits
   useEffect(() => {
-    if (isChangelogOpen && apiCommits.length === 0) {
-      setIsLoadingCommits(true);
-      setCommitError(null);
-      fetch('https://api.github.com/repos/veeohdi/lectures/commits?per_page=30').then(r => {
-        if (!r.ok) throw new Error();
-        return r.json();
-      }).then(commits => {
-        const tag = "[UPDATE]";
-        const fmt = commits.filter(c => c.commit.message.toUpperCase().includes(tag)).slice(0, 5).map(c => ({
-          sha: c.sha,
-          date: new Date(c.commit.author.date).toLocaleDateString('en-US', {
-            year: 'numeric',
-            month: 'short',
-            day: 'numeric'
-          }),
-          changes: c.commit.message.replace(/\[UPDATE\]/gi, '').split('\n').filter(l => l.trim()),
-          url: c.html_url
-        }));
-        setApiCommits(fmt);
-        setIsLoadingCommits(false);
-      }).catch(() => {
-        setCommitError("Could not connect to GitHub.");
-        setIsLoadingCommits(false);
-      });
-    }
-  }, [isChangelogOpen, apiCommits.length]);
+    if (!isChangelogOpen || commitsLoadedRef.current) return;
+    const controller = new AbortController();
+    setIsLoadingCommits(true);
+    setCommitError(null);
+    fetch('https://api.github.com/repos/veeohdi/lectures/commits?per_page=100', {
+      signal: controller.signal
+    }).then(r => {
+      if (r.status === 403) throw new Error('rate_limit');
+      if (!r.ok) throw new Error('fetch_failed');
+      return r.json();
+    }).then(commits => {
+      const tag = "[UPDATE]";
+      const fmt = commits.filter(c => c.commit.message.toUpperCase().includes(tag)).slice(0, 5).map(c => ({
+        sha: c.sha,
+        date: new Date(c.commit.author.date).toLocaleDateString('en-US', {
+          year: 'numeric',
+          month: 'short',
+          day: 'numeric'
+        }),
+        changes: c.commit.message.replace(/\[UPDATE\]/gi, '').split('\n').filter(l => l.trim()),
+        url: c.html_url
+      }));
+      commitsLoadedRef.current = true;
+      setApiCommits(fmt);
+      setIsLoadingCommits(false);
+    }).catch(err => {
+      if (err && err.name === 'AbortError') return;
+      setCommitError(err && err.message === 'rate_limit' ? "GitHub API rate limit reached. Please try again later." : "Could not connect to GitHub.");
+      setIsLoadingCommits(false);
+    });
+    return () => controller.abort();
+  }, [isChangelogOpen]);
 
   // Atmosphere shift — set data-subject on root to trigger CSS color morph
   useEffect(() => {
@@ -693,6 +876,13 @@ function App() {
     };
   }, [activeSubject]);
   const toastTimeout = useRef(null);
+  const copiedTimeout = useRef(null);
+  useEffect(() => {
+    return () => {
+      clearTimeout(toastTimeout.current);
+      clearTimeout(copiedTimeout.current);
+    };
+  }, []);
   const showToast = useCallback(msg => {
     setToast({
       visible: true,
@@ -705,31 +895,79 @@ function App() {
     }), 3000);
   }, []);
   const handleSaveLink = useCallback(() => {
-    if (newUrlInput.trim()) {
-      const d = [...data];
-      const {
-        subjectIdx,
-        sectionIdx,
-        topicId,
-        type
-      } = linkModal;
-      const ti = d[subjectIdx].sections[sectionIdx].topics.findIndex(t => t.id === topicId);
-      if (ti > -1) {
-        d[subjectIdx].sections[sectionIdx].topics[ti][type] = newUrlInput;
-        setData(d);
-        showToast(`Linked to ${type === 'gdoc' ? 'Google Docs' : 'NotebookLM'}!`);
+    const trimmed = newUrlInput.trim();
+    if (!isValidHttpUrl(trimmed)) {
+      setLinkError('Please enter a valid http:// or https:// URL.');
+      return;
+    }
+    const {
+      subjectIdx,
+      sectionIdx,
+      topicId,
+      type
+    } = linkModal;
+    setData(prev => prev.map((subj, sIdx) => {
+      if (sIdx !== subjectIdx) return subj;
+      return {
+        ...subj,
+        sections: subj.sections.map((sec, secI) => {
+          if (secI !== sectionIdx) return sec;
+          return {
+            ...sec,
+            topics: sec.topics.map(t => t.id === topicId ? {
+              ...t,
+              [type]: trimmed
+            } : t)
+          };
+        })
+      };
+    }));
+    try {
+      const existing = JSON.parse(safeGetStorage(CUSTOM_LINKS_STORAGE_KEY) || '{}');
+      const nextSaved = existing && typeof existing === 'object' ? {
+        ...existing
+      } : {};
+      nextSaved[`${topicId}:${type}`] = trimmed;
+      safeSetStorage(CUSTOM_LINKS_STORAGE_KEY, JSON.stringify(nextSaved));
+    } catch {
+      // Ignore storage parse/write errors
+    }
+    showToast(`Linked to ${type === 'gdoc' ? 'Google Docs' : 'NotebookLM'}!`);
+    closeLinkModal();
+  }, [linkModal, newUrlInput, showToast, closeLinkModal]);
+  const handleCopy = useCallback(async (url, id) => {
+    let copied = false;
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(url);
+        copied = true;
+      }
+    } catch {
+      copied = false;
+    }
+    if (!copied) {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = url;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        copied = document.execCommand('copy');
+        document.body.removeChild(ta);
+      } catch {
+        copied = false;
       }
     }
-    setLinkModal({
-      isOpen: false
-    });
-    setNewUrlInput("");
-  }, [data, linkModal, newUrlInput, showToast]);
-  const handleCopy = useCallback((url, id) => {
-    navigator.clipboard.writeText(url);
-    setCopiedId(id);
-    showToast("Link copied!");
-    setTimeout(() => setCopiedId(null), 2000);
+    if (copied) {
+      setCopiedId(id);
+      showToast("Link copied!");
+      clearTimeout(copiedTimeout.current);
+      copiedTimeout.current = setTimeout(() => setCopiedId(null), 2000);
+    } else {
+      showToast("Could not copy link");
+    }
   }, [showToast]);
   const handleResourceClick = useCallback((type, title, id) => {
     if (typeof window !== 'undefined' && window.gtag) {
@@ -744,15 +982,11 @@ function App() {
     filteredData,
     totalTopics
   } = useMemo(() => {
-    const query = (debouncedSearch || '').toLowerCase();
-    const fuzzyRe = debouncedSearch ? new RegExp(debouncedSearch.split('').map(c => c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.*'), 'i') : null;
+    const query = (debouncedSearch || '').trim();
     let total = 0;
     const filtered = data.filter(s => activeSubject === "All" || s.subject === activeSubject).map(s => {
       const mappedSections = s.sections.map(sec => {
-        const filteredTopics = sec.topics.filter(t => {
-          if (!query) return true;
-          return t.title.toLowerCase().includes(query) || fuzzyRe && fuzzyRe.test(t.title);
-        });
+        const filteredTopics = sec.topics.filter(t => fuzzyMatch(t.title, query));
         total += filteredTopics.length;
         return {
           ...sec,
@@ -788,7 +1022,7 @@ function App() {
     className: "brand-subtitle"
   }, /*#__PURE__*/React.createElement("span", {
     className: "brand-tagline"
-  }, "Pathology & Pharmacology Lecture Archive"), /*#__PURE__*/React.createElement("span", {
+  }, "Pathology, Pharmacology, Haematology & Microbiology"), /*#__PURE__*/React.createElement("span", {
     className: "stat-badge"
   }, /*#__PURE__*/React.createElement("span", {
     className: "stat-dot",
@@ -947,8 +1181,8 @@ function App() {
       }, section.topics.length)), /*#__PURE__*/React.createElement("div", {
         className: "topic-list"
       }, /*#__PURE__*/React.createElement(AnimatePresence, null, section.topics.map(topic => {
-        const hasG = !!(topic.gdoc && topic.gdoc.trim());
-        const hasN = !!(topic.nlm && topic.nlm.trim());
+        const hasG = isValidHttpUrl(topic.gdoc);
+        const hasN = isValidHttpUrl(topic.nlm);
         const dot = hasG && hasN ? 'full' : hasG || hasN ? 'partial' : 'none';
         return /*#__PURE__*/React.createElement(motion.div, _extends({
           key: topic.id,
@@ -985,13 +1219,17 @@ function App() {
           size: 13
         }))) : /*#__PURE__*/React.createElement("button", {
           className: "add-link-btn gdoc",
-          onClick: () => setLinkModal({
-            isOpen: true,
-            topicId: topic.id,
-            type: 'gdoc',
-            subjectIdx: realSubjectIdx,
-            sectionIdx: realSectionIdx
-          })
+          onClick: () => {
+            setNewUrlInput("");
+            setLinkError("");
+            setLinkModal({
+              isOpen: true,
+              topicId: topic.id,
+              type: 'gdoc',
+              subjectIdx: realSubjectIdx,
+              sectionIdx: realSectionIdx
+            });
+          }
         }, /*#__PURE__*/React.createElement(IconPlus, {
           size: 13
         }), " Add Docs"), hasN ? /*#__PURE__*/React.createElement("div", {
@@ -1016,13 +1254,17 @@ function App() {
           size: 13
         }))) : topic.nlm !== undefined && /*#__PURE__*/React.createElement("button", {
           className: "add-link-btn nlm",
-          onClick: () => setLinkModal({
-            isOpen: true,
-            topicId: topic.id,
-            type: 'nlm',
-            subjectIdx: realSubjectIdx,
-            sectionIdx: realSectionIdx
-          })
+          onClick: () => {
+            setNewUrlInput("");
+            setLinkError("");
+            setLinkModal({
+              isOpen: true,
+              topicId: topic.id,
+              type: 'nlm',
+              subjectIdx: realSubjectIdx,
+              sectionIdx: realSectionIdx
+            });
+          }
         }, /*#__PURE__*/React.createElement(IconPlus, {
           size: 13
         }), " Add Notebook")));
@@ -1039,10 +1281,11 @@ function App() {
       opacity: 0
     },
     className: "modal-overlay",
-    onClick: e => e.target === e.currentTarget && setLinkModal({
-      isOpen: false
-    })
+    onClick: e => e.target === e.currentTarget && closeLinkModal()
   }, /*#__PURE__*/React.createElement(motion.div, {
+    role: "dialog",
+    "aria-modal": "true",
+    "aria-labelledby": "link-modal-title",
     initial: {
       scale: 0.94,
       y: 12
@@ -1064,31 +1307,47 @@ function App() {
   }, /*#__PURE__*/React.createElement("div", {
     className: "glass-bg",
     "aria-hidden": "true"
-  }), /*#__PURE__*/React.createElement("div", {
-    className: "modal-body"
+  }), /*#__PURE__*/React.createElement("form", {
+    className: "modal-body",
+    onSubmit: e => {
+      e.preventDefault();
+      handleSaveLink();
+    },
+    noValidate: true
   }, /*#__PURE__*/React.createElement("h3", {
+    id: "link-modal-title",
     className: "link-modal-title"
   }, "Add ", linkModal.type === 'gdoc' ? 'Google Docs' : 'NotebookLM', " Link"), /*#__PURE__*/React.createElement("p", {
     className: "link-modal-desc"
-  }, "Paste the document URL below to link it to this topic."), /*#__PURE__*/React.createElement("input", {
+  }, "Paste the document URL below to link it to this topic (saved locally in this browser)."), /*#__PURE__*/React.createElement("input", {
     autoFocus: true,
     type: "url",
     value: newUrlInput,
-    onChange: e => setNewUrlInput(e.target.value),
-    onKeyDown: e => e.key === 'Enter' && handleSaveLink(),
+    onChange: e => {
+      setNewUrlInput(e.target.value);
+      if (linkError) setLinkError('');
+    },
     className: "link-input",
+    style: linkError ? {
+      marginBottom: '8px'
+    } : undefined,
     placeholder: "https://\u2026",
     id: "link-url-input"
-  }), /*#__PURE__*/React.createElement("div", {
+  }), linkError && /*#__PURE__*/React.createElement("p", {
+    className: "form-error",
+    style: {
+      marginBottom: '14px'
+    },
+    role: "alert"
+  }, linkError), /*#__PURE__*/React.createElement("div", {
     className: "modal-actions"
   }, /*#__PURE__*/React.createElement("button", {
+    type: "button",
     className: "btn btn-ghost",
-    onClick: () => setLinkModal({
-      isOpen: false
-    })
+    onClick: closeLinkModal
   }, "Cancel"), /*#__PURE__*/React.createElement("button", {
-    className: "btn btn-primary",
-    onClick: handleSaveLink
+    type: "submit",
+    className: "btn btn-primary"
   }, "Save Link")))))), /*#__PURE__*/React.createElement(AnimatePresence, null, isChangelogOpen && /*#__PURE__*/React.createElement(motion.div, {
     initial: {
       opacity: 0
@@ -1102,6 +1361,9 @@ function App() {
     className: "modal-overlay",
     onClick: e => e.target === e.currentTarget && setIsChangelogOpen(false)
   }, /*#__PURE__*/React.createElement(motion.div, {
+    role: "dialog",
+    "aria-modal": "true",
+    "aria-labelledby": "changelog-modal-title",
     initial: {
       scale: 0.94,
       y: 12
@@ -1126,6 +1388,7 @@ function App() {
   }), /*#__PURE__*/React.createElement("div", {
     className: "modal-header"
   }, /*#__PURE__*/React.createElement("h2", {
+    id: "changelog-modal-title",
     className: "modal-title"
   }, /*#__PURE__*/React.createElement(IconHistory, {
     size: 18,
@@ -1133,6 +1396,7 @@ function App() {
       color: 'var(--accent-active)'
     }
   }), " Latest Updates"), /*#__PURE__*/React.createElement("button", {
+    type: "button",
     className: "modal-close",
     onClick: () => setIsChangelogOpen(false),
     "aria-label": "Close"
