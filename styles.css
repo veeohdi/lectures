@@ -672,12 +672,33 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 12px;
   padding: 14px 22px;
   border-bottom: 1px solid var(--border-subtle);
   background: var(--glass-bg);
   position: relative;
   z-index: 3;
   transition: background var(--dur-slow) var(--ease-out), border-color var(--dur-slow) var(--ease-out);
+}
+
+.card-header-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.block-badge {
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: var(--radius-full);
+  background: var(--accent-active-soft);
+  color: var(--accent-active);
+  border: 1px solid var(--accent-active-ring);
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .card-instructor {
@@ -852,6 +873,7 @@ body {
 /* ── Mobile: compact resource buttons so Docs + NotebookLM fit on one row ── */
 @media (max-width: 480px) {
   .topic-item { padding: 12px 14px; }
+  .topic-meta { margin-left: 10px; }
   .resource-buttons { margin-left: 10px; gap: 6px; }
   .resource-link { padding: 4px 8px; font-size: 0.68rem; gap: 4px; }
   .copy-btn { padding: 4px 6px; }
@@ -1473,4 +1495,90 @@ body.easter-egg .brand-title {
   color: transparent;
   filter: drop-shadow(0 0 14px var(--accent-active-glow));
   animation: easter-sheen 4s ease infinite;
+}
+
+/* ─────────────────────────────────────────────
+   VIEW MODE TOGGLE & STUDY BLOCKS
+   ───────────────────────────────────────────── */
+.view-toggle-row {
+  display: flex;
+  align-items: center;
+  margin-bottom: 14px;
+}
+
+.view-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: var(--radius-full);
+  border: 1px solid var(--glass-border);
+  background: var(--glass-bg);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.view-toggle-btn {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 16px;
+  border-radius: var(--radius-full);
+  border: none;
+  background: transparent;
+  font-family: var(--font-body);
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: color var(--dur-normal) var(--ease-out);
+}
+
+.view-toggle-btn:hover:not(.active) {
+  color: var(--text-primary);
+}
+
+.view-toggle-btn.active {
+  color: var(--page-bg);
+  font-weight: 600;
+}
+
+.view-toggle-indicator {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: var(--radius-full);
+  background: var(--text-primary);
+  box-shadow: 0 2px 10px var(--glass-shadow);
+}
+
+.topic-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: -2px 0 8px 17px;
+  flex-wrap: wrap;
+}
+
+.subject-tag {
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  font-weight: 600;
+  padding: 1px 7px;
+  border-radius: var(--radius-full);
+  letter-spacing: 0.02em;
+  flex-shrink: 0;
+}
+
+.subject-tag.pathology { background: var(--accent-pathology-soft); color: var(--accent-pathology); }
+.subject-tag.chemistry { background: var(--accent-chemistry-soft); color: var(--accent-chemistry); }
+.subject-tag.haematology { background: var(--accent-haematology-soft); color: var(--accent-haematology); }
+.subject-tag.microbiology { background: var(--accent-microbiology-soft); color: var(--accent-microbiology); }
+.subject-tag.pharmacology { background: var(--accent-pharmacology-soft); color: var(--accent-pharmacology); }
+
+.topic-instructor {
+  font-size: 0.72rem;
+  color: var(--text-tertiary);
 }
