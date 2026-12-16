@@ -465,6 +465,7 @@
           const [debouncedSearch, setDebouncedSearch] = useState("");
           const [activeSubject, setActiveSubject] = useState("All");
           const [activePart, setActivePart] = useState("All");
+          const [isNavStuck, setIsNavStuck] = useState(false);
           const [copiedId, setCopiedId] = useState(null);
           const [toast, setToast] = useState({ visible: false, message: '' });
           const [linkModal, setLinkModal] = useState({ isOpen: false });
@@ -477,6 +478,7 @@
           const [commitError, setCommitError] = useState(null);
 
           const searchRef = useRef(null);
+          const navSentinelRef = useRef(null);
           const commitsLoadedRef = useRef(false);
           const { theme, toggle: toggleTheme } = useTheme();
 
@@ -567,10 +569,38 @@
             return () => controller.abort();
           }, [isChangelogOpen]);
 
+          useEffect(() => {
+            const el = navSentinelRef.current;
+            if (!el || typeof IntersectionObserver === 'undefined') return;
+            const obs = new IntersectionObserver(
+              ([entry]) => setIsNavStuck(!entry.isIntersecting),
+              { threshold: 0 }
+            );
+            obs.observe(el);
+            return () => obs.disconnect();
+          }, []);
+
+          const scrollToNavTop = useCallback(() => {
+            if (!isNavStuck || !navSentinelRef.current) return;
+            const top = Math.max(0, navSentinelRef.current.getBoundingClientRect().top + window.scrollY - 8);
+            window.scrollTo({ top, behavior: 'smooth' });
+          }, [isNavStuck]);
+
           const handleViewModeChange = useCallback((next) => {
             setViewMode(next);
             safeSetStorage('medvault-view-mode', next);
-          }, []);
+            scrollToNavTop();
+          }, [scrollToNavTop]);
+
+          const handleSelectSubject = useCallback((subj) => {
+            setActiveSubject(subj);
+            scrollToNavTop();
+          }, [scrollToNavTop]);
+
+          const handleSelectPart = useCallback((partId) => {
+            setActivePart(partId);
+            scrollToNavTop();
+          }, [scrollToNavTop]);
 
           const hydratedParts = useMemo(() => {
             const topicMap = new Map();
@@ -615,14 +645,14 @@
             if (unassignedItems.length > 0) {
               parts.push({
                 id: 'part-unassigned',
-                title: 'General Notes & Unassigned',
-                shortTitle: 'General Notes',
+                title: 'Unassigned Topics',
+                shortTitle: 'Unassigned',
                 accentKey: 'chemistry',
                 iconKey: 'book',
                 blocks: [{
                   id: 'block-unassigned',
                   number: null,
-                  title: 'General Notes & Unassigned Topics',
+                  title: 'Unassigned Topics',
                   items: unassignedItems,
                 }],
               });
@@ -905,8 +935,12 @@
                     </div>
                   </div>
                 </div>
+              </header>
 
-                <div className="view-toggle-row">
+              {/* ─── PERSISTENT NAVIGATION BAR ─── */}
+              <div ref={navSentinelRef} className="sticky-sentinel" aria-hidden="true"></div>
+              <div className={`sticky-nav ${isNavStuck ? 'is-stuck' : ''}`}>
+                <div className="sticky-nav-inner">
                   <div className="view-toggle" role="tablist" aria-label="View mode">
                     <button
                       id="view-subjects"
@@ -945,55 +979,57 @@
                       By System
                     </button>
                   </div>
-                </div>
 
-                {viewMode === 'subjects' ? (
-                  <nav className="filters" aria-label="Filter by subject">
-                    <button
-                      id="filter-all"
-                      className={`filter-pill ${activeSubject === "All" ? "active active-all" : ""}`}
-                      onClick={() => setActiveSubject("All")}
-                    >All Subjects</button>
-                    {data.map(subj => {
-                      const m = getSubjectMeta(subj.subject);
-                      const on = activeSubject === subj.subject;
-                      return (
-                        <button
-                          key={subj.subject}
-                          id={`filter-${m.key}`}
-                          className={`filter-pill ${on ? `active active-${m.key}` : ""}`}
-                          onClick={() => setActiveSubject(subj.subject)}
-                        >
-                          <span className="pill-dot" style={{ background: on ? 'currentColor' : `var(--accent-${m.key})` }} aria-hidden="true"></span>
-                          {subj.subject}
-                        </button>
-                      );
-                    })}
-                  </nav>
-                ) : (
-                  <nav className="filters" aria-label="Filter by curriculum part">
-                    <button
-                      id="filter-parts-all"
-                      className={`filter-pill ${activePart === "All" ? "active active-all" : ""}`}
-                      onClick={() => setActivePart("All")}
-                    >All Parts</button>
-                    {hydratedParts.map(part => {
-                      const on = activePart === part.id;
-                      return (
-                        <button
-                          key={part.id}
-                          id={`filter-${part.id}`}
-                          className={`filter-pill ${on ? `active active-${part.accentKey}` : ""}`}
-                          onClick={() => setActivePart(part.id)}
-                        >
-                          <span className="pill-dot" style={{ background: on ? 'currentColor' : `var(--accent-${part.accentKey})` }} aria-hidden="true"></span>
-                          {part.shortTitle}
-                        </button>
-                      );
-                    })}
-                  </nav>
-                )}
-              </header>
+                  <span className="sticky-nav-divider" aria-hidden="true"></span>
+
+                  {viewMode === 'subjects' ? (
+                    <nav className="filters" aria-label="Filter by subject">
+                      <button
+                        id="filter-all"
+                        className={`filter-pill ${activeSubject === "All" ? "active active-all" : ""}`}
+                        onClick={() => handleSelectSubject("All")}
+                      >All Subjects</button>
+                      {data.map(subj => {
+                        const m = getSubjectMeta(subj.subject);
+                        const on = activeSubject === subj.subject;
+                        return (
+                          <button
+                            key={subj.subject}
+                            id={`filter-${m.key}`}
+                            className={`filter-pill ${on ? `active active-${m.key}` : ""}`}
+                            onClick={() => handleSelectSubject(subj.subject)}
+                          >
+                            <span className="pill-dot" style={{ background: on ? 'currentColor' : `var(--accent-${m.key})` }} aria-hidden="true"></span>
+                            {subj.subject}
+                          </button>
+                        );
+                      })}
+                    </nav>
+                  ) : (
+                    <nav className="filters" aria-label="Filter by curriculum part">
+                      <button
+                        id="filter-parts-all"
+                        className={`filter-pill ${activePart === "All" ? "active active-all" : ""}`}
+                        onClick={() => handleSelectPart("All")}
+                      >All Parts</button>
+                      {hydratedParts.map(part => {
+                        const on = activePart === part.id;
+                        return (
+                          <button
+                            key={part.id}
+                            id={`filter-${part.id}`}
+                            className={`filter-pill ${on ? `active active-${part.accentKey}` : ""}`}
+                            onClick={() => handleSelectPart(part.id)}
+                          >
+                            <span className="pill-dot" style={{ background: on ? 'currentColor' : `var(--accent-${part.accentKey})` }} aria-hidden="true"></span>
+                            {part.shortTitle}
+                          </button>
+                        );
+                      })}
+                    </nav>
+                  )}
+                </div>
+              </div>
 
               {/* ─── CONTENT ─── */}
               <main className="content-area">

@@ -787,6 +787,7 @@ function App() {
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [activeSubject, setActiveSubject] = useState("All");
   const [activePart, setActivePart] = useState("All");
+  const [isNavStuck, setIsNavStuck] = useState(false);
   const [copiedId, setCopiedId] = useState(null);
   const [toast, setToast] = useState({
     visible: false,
@@ -803,6 +804,7 @@ function App() {
   const [isLoadingCommits, setIsLoadingCommits] = useState(false);
   const [commitError, setCommitError] = useState(null);
   const searchRef = useRef(null);
+  const navSentinelRef = useRef(null);
   const commitsLoadedRef = useRef(false);
   const {
     theme,
@@ -895,10 +897,36 @@ function App() {
     });
     return () => controller.abort();
   }, [isChangelogOpen]);
+  useEffect(() => {
+    const el = navSentinelRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+    const obs = new IntersectionObserver(([entry]) => setIsNavStuck(!entry.isIntersecting), {
+      threshold: 0
+    });
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, []);
+  const scrollToNavTop = useCallback(() => {
+    if (!isNavStuck || !navSentinelRef.current) return;
+    const top = Math.max(0, navSentinelRef.current.getBoundingClientRect().top + window.scrollY - 8);
+    window.scrollTo({
+      top,
+      behavior: 'smooth'
+    });
+  }, [isNavStuck]);
   const handleViewModeChange = useCallback(next => {
     setViewMode(next);
     safeSetStorage('medvault-view-mode', next);
-  }, []);
+    scrollToNavTop();
+  }, [scrollToNavTop]);
+  const handleSelectSubject = useCallback(subj => {
+    setActiveSubject(subj);
+    scrollToNavTop();
+  }, [scrollToNavTop]);
+  const handleSelectPart = useCallback(partId => {
+    setActivePart(partId);
+    scrollToNavTop();
+  }, [scrollToNavTop]);
   const hydratedParts = useMemo(() => {
     const topicMap = new Map();
     data.forEach((subj, subjectIdx) => {
@@ -943,14 +971,14 @@ function App() {
     if (unassignedItems.length > 0) {
       parts.push({
         id: 'part-unassigned',
-        title: 'General Notes & Unassigned',
-        shortTitle: 'General Notes',
+        title: 'Unassigned Topics',
+        shortTitle: 'Unassigned',
         accentKey: 'chemistry',
         iconKey: 'book',
         blocks: [{
           id: 'block-unassigned',
           number: null,
-          title: 'General Notes & Unassigned Topics',
+          title: 'Unassigned Topics',
           items: unassignedItems
         }]
       });
@@ -1284,8 +1312,14 @@ function App() {
   }), /*#__PURE__*/React.createElement("span", {
     className: "search-shortcut",
     "aria-hidden": "true"
-  }, "\u2318K")))), /*#__PURE__*/React.createElement("div", {
-    className: "view-toggle-row"
+  }, "\u2318K"))))), /*#__PURE__*/React.createElement("div", {
+    ref: navSentinelRef,
+    className: "sticky-sentinel",
+    "aria-hidden": "true"
+  }), /*#__PURE__*/React.createElement("div", {
+    className: `sticky-nav ${isNavStuck ? 'is-stuck' : ''}`
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "sticky-nav-inner"
   }, /*#__PURE__*/React.createElement("div", {
     className: "view-toggle",
     role: "tablist",
@@ -1324,13 +1358,16 @@ function App() {
     }
   }), /*#__PURE__*/React.createElement(IconLayers, {
     size: 14
-  }), "By System"))), viewMode === 'subjects' ? /*#__PURE__*/React.createElement("nav", {
+  }), "By System")), /*#__PURE__*/React.createElement("span", {
+    className: "sticky-nav-divider",
+    "aria-hidden": "true"
+  }), viewMode === 'subjects' ? /*#__PURE__*/React.createElement("nav", {
     className: "filters",
     "aria-label": "Filter by subject"
   }, /*#__PURE__*/React.createElement("button", {
     id: "filter-all",
     className: `filter-pill ${activeSubject === "All" ? "active active-all" : ""}`,
-    onClick: () => setActiveSubject("All")
+    onClick: () => handleSelectSubject("All")
   }, "All Subjects"), data.map(subj => {
     const m = getSubjectMeta(subj.subject);
     const on = activeSubject === subj.subject;
@@ -1338,7 +1375,7 @@ function App() {
       key: subj.subject,
       id: `filter-${m.key}`,
       className: `filter-pill ${on ? `active active-${m.key}` : ""}`,
-      onClick: () => setActiveSubject(subj.subject)
+      onClick: () => handleSelectSubject(subj.subject)
     }, /*#__PURE__*/React.createElement("span", {
       className: "pill-dot",
       style: {
@@ -1352,14 +1389,14 @@ function App() {
   }, /*#__PURE__*/React.createElement("button", {
     id: "filter-parts-all",
     className: `filter-pill ${activePart === "All" ? "active active-all" : ""}`,
-    onClick: () => setActivePart("All")
+    onClick: () => handleSelectPart("All")
   }, "All Parts"), hydratedParts.map(part => {
     const on = activePart === part.id;
     return /*#__PURE__*/React.createElement("button", {
       key: part.id,
       id: `filter-${part.id}`,
       className: `filter-pill ${on ? `active active-${part.accentKey}` : ""}`,
-      onClick: () => setActivePart(part.id)
+      onClick: () => handleSelectPart(part.id)
     }, /*#__PURE__*/React.createElement("span", {
       className: "pill-dot",
       style: {
@@ -1367,7 +1404,7 @@ function App() {
       },
       "aria-hidden": "true"
     }), part.shortTitle);
-  }))), /*#__PURE__*/React.createElement("main", {
+  })))), /*#__PURE__*/React.createElement("main", {
     className: "content-area"
   }, /*#__PURE__*/React.createElement(AnimatePresence, {
     mode: "popLayout"
