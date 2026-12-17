@@ -3,6 +3,7 @@ const {
   useState,
   useMemo,
   useEffect,
+  useLayoutEffect,
   useRef,
   useCallback
 } = React;
@@ -12,6 +13,7 @@ const CUSTOM_LINKS_STORAGE_KEY = 'medvault-custom-links';
 const BOOKMARKS_STORAGE_KEY = 'medvault-bookmarks';
 const VIEW_MODE_STORAGE_KEY = 'medvault-view-mode';
 const THEME_STORAGE_KEY = 'medvault-theme';
+const UI_VERSION_STORAGE_KEY = 'medvault-ui';
 function safeGetStorage(key) {
   try {
     return localStorage.getItem(key);
@@ -638,6 +640,7 @@ function App() {
   const commitsLoadedRef = useRef(false);
   const toastTimeout = useRef(null);
   const hasInteractedFilterRef = useRef(false);
+  const jumpLockRef = useRef(null);
   const {
     theme,
     toggle: toggleTheme
@@ -659,6 +662,16 @@ function App() {
     }), 2600);
   }, []);
   useEffect(() => () => clearTimeout(toastTimeout.current), []);
+
+  // Scope accent colors synchronously before paint to avoid old-color flash
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    if (viewMode === 'subjects') {
+      root.dataset.subject = getSubjectMeta(activeSubject).key;
+    } else {
+      delete root.dataset.subject;
+    }
+  }, [viewMode, activeSubject]);
 
   // Search debounce (150ms per spec)
   useEffect(() => {
@@ -1006,24 +1019,40 @@ function App() {
     };
   }, [activeCollection, debouncedSearch, withNotesOnly, onlyBookmarked, bookmarkedIds]);
   const handleSelectPart = useCallback(partId => {
+    jumpLockRef.current = null;
     setActivePart(partId);
-    scrollToTop();
-  }, [scrollToTop]);
+    if (window.scrollY > 16) window.scrollTo({
+      top: 0,
+      behavior: 'auto'
+    });
+  }, []);
   const handleSelectSubject = useCallback(subjName => {
+    jumpLockRef.current = null;
     setActiveSubject(subjName);
-    scrollToTop();
-  }, [scrollToTop]);
+    if (window.scrollY > 16) window.scrollTo({
+      top: 0,
+      behavior: 'auto'
+    });
+  }, []);
   const handleToggleViewMode = useCallback(() => {
+    jumpLockRef.current = null;
     setViewMode(prev => {
       const next = prev === 'systems' ? 'subjects' : 'systems';
       safeSetStorage(VIEW_MODE_STORAGE_KEY, next);
       return next;
     });
-    scrollToTop();
-  }, [scrollToTop]);
+    if (window.scrollY > 16) window.scrollTo({
+      top: 0,
+      behavior: 'auto'
+    });
+  }, []);
   const handleJumpToAnchor = useCallback(anchorId => {
     if (!anchorId) return;
     setActiveAnchorId(anchorId);
+    jumpLockRef.current = prefersReducedMotion() ? null : {
+      id: anchorId,
+      until: Date.now() + 800
+    };
     const el = document.getElementById(anchorId);
     if (el) {
       el.scrollIntoView({
@@ -1046,58 +1075,78 @@ function App() {
     setOnlyBookmarked(false);
   }, []);
 
-  // Scrollspy with IntersectionObserver + back-to-top detection
+  // Scrollspy with live geometry + programmatic jump lock & back-to-top detection
   useEffect(() => {
     const sections = Array.from(document.querySelectorAll('.block-section[id]'));
     if (sections.length === 0) {
       setActiveAnchorId('');
       return;
     }
-    setActiveAnchorId(prev => prev && sections.some(s => s.id === prev) ? prev : sections[0].id);
-    const visibleRatios = new Map();
-    const observer = typeof IntersectionObserver !== 'undefined' ? new IntersectionObserver(entries => {
-      entries.forEach(entry => {
-        if (entry.isIntersecting) {
-          visibleRatios.set(entry.target.id, entry.boundingClientRect.top);
-        } else {
-          visibleRatios.delete(entry.target.id);
-        }
-      });
-      if (visibleRatios.size > 0) {
-        let bestId = null;
-        let bestDist = Infinity;
-        visibleRatios.forEach((top, id) => {
-          const dist = Math.abs(top - 40);
-          if (dist < bestDist) {
-            bestDist = dist;
-            bestId = id;
-          }
-        });
-        if (bestId) setActiveAnchorId(bestId);
-      }
-    }, {
-      rootMargin: '-24px 0px -65% 0px',
-      threshold: [0, 0.25]
-    }) : null;
-    if (observer) {
-      sections.forEach(sec => observer.observe(sec));
-    }
-    const onScroll = () => {
+    let rafId = null;
+    const updateScrollSpy = () => {
+      rafId = null;
       const y = window.scrollY || window.pageYOffset || 0;
       setShowBackToTop(y > 420);
-      if (y < 40 && sections[0]) {
-        setActiveAnchorId(sections[0].id);
-      } else if (window.innerHeight + y >= document.documentElement.scrollHeight - 16) {
-        setActiveAnchorId(sections[sections.length - 1].id);
+      const topOffset = window.innerWidth >= 1024 ? 92 : window.innerWidth >= 640 ? 140 : 120;
+      const lock = jumpLockRef.current;
+      if (lock && Date.now() < lock.until) {
+        const target = document.getElementById(lock.id);
+        const atBottom = window.innerHeight + y >= document.documentElement.scrollHeight - 4;
+        if (target && Math.abs(target.getBoundingClientRect().top - topOffset) > 32 && !atBottom) {
+          setActiveAnchorId(prev => prev === lock.id ? prev : lock.id);
+          return;
+        }
+        jumpLockRef.current = null;
       }
+      let nextId = sections[0].id;
+      if (y >= 40) {
+        for (let i = 0; i < sections.length; i++) {
+          if (sections[i].getBoundingClientRect().top <= topOffset + 48) {
+            nextId = sections[i].id;
+          } else {
+            break;
+          }
+        }
+        const atBottom = window.innerHeight + y >= document.documentElement.scrollHeight - 8;
+        if (atBottom) {
+          const lastSec = sections[sections.length - 1];
+          if (lastSec.getBoundingClientRect().top < window.innerHeight * 0.5) {
+            nextId = lastSec.id;
+          }
+        }
+      }
+      setActiveAnchorId(prev => prev === nextId ? prev : nextId);
     };
-    onScroll();
-    window.addEventListener('scroll', onScroll, {
+    const scheduleUpdate = () => {
+      if (rafId !== null) return;
+      rafId = requestAnimationFrame(updateScrollSpy);
+    };
+    const cancelJumpLock = () => {
+      jumpLockRef.current = null;
+    };
+    updateScrollSpy();
+    window.addEventListener('scroll', scheduleUpdate, {
+      passive: true
+    });
+    window.addEventListener('resize', scheduleUpdate, {
+      passive: true
+    });
+    window.addEventListener('wheel', cancelJumpLock, {
+      passive: true
+    });
+    window.addEventListener('touchstart', cancelJumpLock, {
+      passive: true
+    });
+    window.addEventListener('mousedown', cancelJumpLock, {
       passive: true
     });
     return () => {
-      if (observer) observer.disconnect();
-      window.removeEventListener('scroll', onScroll);
+      if (rafId !== null) cancelAnimationFrame(rafId);
+      window.removeEventListener('scroll', scheduleUpdate);
+      window.removeEventListener('resize', scheduleUpdate);
+      window.removeEventListener('wheel', cancelJumpLock);
+      window.removeEventListener('touchstart', cancelJumpLock);
+      window.removeEventListener('mousedown', cancelJumpLock);
     };
   }, [viewMode, activePart, activeSubject, visibleGroups.length]);
 
@@ -1157,7 +1206,7 @@ function App() {
     return /*#__PURE__*/React.createElement("button", {
       key: subj.subject,
       type: "button",
-      className: `nav-tab ${isActive ? 'active' : ''}`,
+      className: `nav-tab subj-${subj.id} ${isActive ? 'active' : ''}`,
       "aria-current": isActive ? 'page' : undefined,
       onClick: () => handleSelectSubject(subj.subject)
     }, subj.navLabel);
@@ -1298,7 +1347,14 @@ function App() {
     className: "util-link",
     onClick: toggleTheme,
     "aria-label": `Switch to ${theme === 'light' ? 'dark' : 'light'} mode`
-  }, theme === 'light' ? 'Dark mode' : 'Light mode'))), /*#__PURE__*/React.createElement("h1", {
+  }, theme === 'light' ? 'Dark mode' : 'Light mode'), /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "util-link",
+    onClick: () => {
+      safeSetStorage(UI_VERSION_STORAGE_KEY, 'classic');
+      window.location.href = './classic.html';
+    }
+  }, "Classic view"))), /*#__PURE__*/React.createElement("h1", {
     className: "part-title"
   }, activeCollection.title), (() => {
     const leadText = /*#__PURE__*/React.createElement("p", {
@@ -1342,7 +1398,9 @@ function App() {
     return /*#__PURE__*/React.createElement("div", {
       className: "subject-meta-bar"
     }, leadText, filterChecks);
-  })(), visibleGroups.length === 0 ? /*#__PURE__*/React.createElement("div", {
+  })(), /*#__PURE__*/React.createElement("div", {
+    key: `${viewMode}-${viewMode === 'systems' ? activePart : activeSubject}`
+  }, visibleGroups.length === 0 ? /*#__PURE__*/React.createElement("div", {
     className: "empty-state"
   }, queryTrimmed ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("p", null, "No lectures match \u201C", queryTrimmed, "\u201D."), /*#__PURE__*/React.createElement("button", {
     type: "button",
@@ -1387,12 +1445,9 @@ function App() {
       const isPinned = bookmarkedIds.has(topic.id);
       return /*#__PURE__*/React.createElement("li", {
         key: topic.id,
-        className: `lecture-row ${hasNotes ? '' : 'no-notes'} ${viewMode === 'systems' ? '' : 'no-marker'}`
-      }, viewMode === 'systems' && /*#__PURE__*/React.createElement("span", {
-        className: `subj-marker ${subjectKey}`,
-        title: subjectDisplay,
-        "aria-hidden": "true"
-      }), /*#__PURE__*/React.createElement("div", {
+        className: `lecture-row ${hasNotes ? '' : 'no-notes'}`,
+        "data-row-subj": viewMode === 'systems' ? subjectKey : undefined
+      }, /*#__PURE__*/React.createElement("div", {
         className: "lecture-text"
       }, /*#__PURE__*/React.createElement("span", {
         className: "lecture-title"
@@ -1406,17 +1461,20 @@ function App() {
         href: topic.gdoc,
         target: "_blank",
         rel: "noopener noreferrer",
-        className: "row-link",
+        className: "row-link row-link-notes",
         "aria-label": `Notes: ${topic.title}`,
         onClick: () => handleResourceClick('gdoc', topic.title, topic.id)
       }, "Notes"), hasN && /*#__PURE__*/React.createElement("a", {
         href: topic.nlm,
         target: "_blank",
         rel: "noopener noreferrer",
-        className: "row-link",
+        className: "row-link row-link-nlm",
         "aria-label": `Open ${topic.title} in NotebookLM (new tab)`,
         onClick: () => handleResourceClick('notebook_lm', topic.title, topic.id)
-      }, "NotebookLM \u2197"), !hasG && !hasN && /*#__PURE__*/React.createElement("span", {
+      }, "NotebookLM \u2197"), hasG && !hasN && /*#__PURE__*/React.createElement("span", {
+        className: "row-link-spacer",
+        "aria-hidden": "true"
+      }), !hasG && !hasN && /*#__PURE__*/React.createElement("span", {
         className: "no-notes-label"
       }, "No notes yet"), /*#__PURE__*/React.createElement("button", {
         type: "button",
@@ -1430,7 +1488,7 @@ function App() {
         filled: isPinned
       }))));
     })));
-  }), /*#__PURE__*/React.createElement("footer", {
+  })), /*#__PURE__*/React.createElement("footer", {
     className: "site-footer"
   }, /*#__PURE__*/React.createElement("span", null, "MedVault \xB7 Curated medical lecture index"), /*#__PURE__*/React.createElement("span", null, /*#__PURE__*/React.createElement("a", {
     href: "https://github.com/veeohdi/lectures",
@@ -1442,7 +1500,9 @@ function App() {
     className: `back-to-top ${showBackToTop ? '' : 'hidden'}`,
     onClick: scrollToTop,
     "aria-label": "Back to top",
-    title: "Back to top"
+    title: "Back to top",
+    tabIndex: showBackToTop ? 0 : -1,
+    "aria-hidden": !showBackToTop
   }, /*#__PURE__*/React.createElement(IconArrowUp, {
     size: 18
   })), isChangelogOpen && /*#__PURE__*/React.createElement("div", {

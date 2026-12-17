@@ -1,10 +1,11 @@
-const { useState, useMemo, useEffect, useRef, useCallback } = React;
+const { useState, useMemo, useEffect, useLayoutEffect, useRef, useCallback } = React;
 
 /* ─── STORAGE & VALIDATION HELPERS ─── */
 const CUSTOM_LINKS_STORAGE_KEY = 'medvault-custom-links';
 const BOOKMARKS_STORAGE_KEY = 'medvault-bookmarks';
 const VIEW_MODE_STORAGE_KEY = 'medvault-view-mode';
 const THEME_STORAGE_KEY = 'medvault-theme';
+const UI_VERSION_STORAGE_KEY = 'medvault-ui';
 
 function safeGetStorage(key) {
   try {
@@ -534,6 +535,7 @@ function App() {
   const commitsLoadedRef = useRef(false);
   const toastTimeout = useRef(null);
   const hasInteractedFilterRef = useRef(false);
+  const jumpLockRef = useRef(null);
 
   const { theme, toggle: toggleTheme } = useTheme();
   const { easterEggFound, setEasterEggFound, handleLogoClick } = useEasterEggs();
@@ -545,6 +547,16 @@ function App() {
   }, []);
 
   useEffect(() => () => clearTimeout(toastTimeout.current), []);
+
+  // Scope accent colors synchronously before paint to avoid old-color flash
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    if (viewMode === 'subjects') {
+      root.dataset.subject = getSubjectMeta(activeSubject).key;
+    } else {
+      delete root.dataset.subject;
+    }
+  }, [viewMode, activeSubject]);
 
   // Search debounce (150ms per spec)
   useEffect(() => {
@@ -902,27 +914,33 @@ function App() {
   }, [activeCollection, debouncedSearch, withNotesOnly, onlyBookmarked, bookmarkedIds]);
 
   const handleSelectPart = useCallback((partId) => {
+    jumpLockRef.current = null;
     setActivePart(partId);
-    scrollToTop();
-  }, [scrollToTop]);
+    if (window.scrollY > 16) window.scrollTo({ top: 0, behavior: 'auto' });
+  }, []);
 
   const handleSelectSubject = useCallback((subjName) => {
+    jumpLockRef.current = null;
     setActiveSubject(subjName);
-    scrollToTop();
-  }, [scrollToTop]);
+    if (window.scrollY > 16) window.scrollTo({ top: 0, behavior: 'auto' });
+  }, []);
 
   const handleToggleViewMode = useCallback(() => {
+    jumpLockRef.current = null;
     setViewMode(prev => {
       const next = prev === 'systems' ? 'subjects' : 'systems';
       safeSetStorage(VIEW_MODE_STORAGE_KEY, next);
       return next;
     });
-    scrollToTop();
-  }, [scrollToTop]);
+    if (window.scrollY > 16) window.scrollTo({ top: 0, behavior: 'auto' });
+  }, []);
 
   const handleJumpToAnchor = useCallback((anchorId) => {
     if (!anchorId) return;
     setActiveAnchorId(anchorId);
+    jumpLockRef.current = prefersReducedMotion()
+      ? null
+      : { id: anchorId, until: Date.now() + 800 };
     const el = document.getElementById(anchorId);
     if (el) {
       el.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'start' });
@@ -944,7 +962,7 @@ function App() {
     setOnlyBookmarked(false);
   }, []);
 
-  // Scrollspy with IntersectionObserver + back-to-top detection
+  // Scrollspy with live geometry + programmatic jump lock & back-to-top detection
   useEffect(() => {
     const sections = Array.from(document.querySelectorAll('.block-section[id]'));
     if (sections.length === 0) {
@@ -952,56 +970,68 @@ function App() {
       return;
     }
 
-    setActiveAnchorId(prev => (prev && sections.some(s => s.id === prev)) ? prev : sections[0].id);
+    let rafId = null;
 
-    const visibleRatios = new Map();
-    const observer = typeof IntersectionObserver !== 'undefined'
-      ? new IntersectionObserver(
-          (entries) => {
-            entries.forEach(entry => {
-              if (entry.isIntersecting) {
-                visibleRatios.set(entry.target.id, entry.boundingClientRect.top);
-              } else {
-                visibleRatios.delete(entry.target.id);
-              }
-            });
-
-            if (visibleRatios.size > 0) {
-              let bestId = null;
-              let bestDist = Infinity;
-              visibleRatios.forEach((top, id) => {
-                const dist = Math.abs(top - 40);
-                if (dist < bestDist) {
-                  bestDist = dist;
-                  bestId = id;
-                }
-              });
-              if (bestId) setActiveAnchorId(bestId);
-            }
-          },
-          { rootMargin: '-24px 0px -65% 0px', threshold: [0, 0.25] }
-        )
-      : null;
-
-    if (observer) {
-      sections.forEach(sec => observer.observe(sec));
-    }
-
-    const onScroll = () => {
+    const updateScrollSpy = () => {
+      rafId = null;
       const y = window.scrollY || window.pageYOffset || 0;
       setShowBackToTop(y > 420);
-      if (y < 40 && sections[0]) {
-        setActiveAnchorId(sections[0].id);
-      } else if (window.innerHeight + y >= document.documentElement.scrollHeight - 16) {
-        setActiveAnchorId(sections[sections.length - 1].id);
+      const topOffset = window.innerWidth >= 1024 ? 92 : (window.innerWidth >= 640 ? 140 : 120);
+
+      const lock = jumpLockRef.current;
+      if (lock && Date.now() < lock.until) {
+        const target = document.getElementById(lock.id);
+        const atBottom = window.innerHeight + y >= document.documentElement.scrollHeight - 4;
+        if (target && Math.abs(target.getBoundingClientRect().top - topOffset) > 32 && !atBottom) {
+          setActiveAnchorId(prev => (prev === lock.id ? prev : lock.id));
+          return;
+        }
+        jumpLockRef.current = null;
       }
+
+      let nextId = sections[0].id;
+      if (y >= 40) {
+        for (let i = 0; i < sections.length; i++) {
+          if (sections[i].getBoundingClientRect().top <= topOffset + 48) {
+            nextId = sections[i].id;
+          } else {
+            break;
+          }
+        }
+        const atBottom = window.innerHeight + y >= document.documentElement.scrollHeight - 8;
+        if (atBottom) {
+          const lastSec = sections[sections.length - 1];
+          if (lastSec.getBoundingClientRect().top < window.innerHeight * 0.5) {
+            nextId = lastSec.id;
+          }
+        }
+      }
+
+      setActiveAnchorId(prev => (prev === nextId ? prev : nextId));
     };
 
-    onScroll();
-    window.addEventListener('scroll', onScroll, { passive: true });
+    const scheduleUpdate = () => {
+      if (rafId !== null) return;
+      rafId = requestAnimationFrame(updateScrollSpy);
+    };
+
+    const cancelJumpLock = () => {
+      jumpLockRef.current = null;
+    };
+
+    updateScrollSpy();
+    window.addEventListener('scroll', scheduleUpdate, { passive: true });
+    window.addEventListener('resize', scheduleUpdate, { passive: true });
+    window.addEventListener('wheel', cancelJumpLock, { passive: true });
+    window.addEventListener('touchstart', cancelJumpLock, { passive: true });
+    window.addEventListener('mousedown', cancelJumpLock, { passive: true });
     return () => {
-      if (observer) observer.disconnect();
-      window.removeEventListener('scroll', onScroll);
+      if (rafId !== null) cancelAnimationFrame(rafId);
+      window.removeEventListener('scroll', scheduleUpdate);
+      window.removeEventListener('resize', scheduleUpdate);
+      window.removeEventListener('wheel', cancelJumpLock);
+      window.removeEventListener('touchstart', cancelJumpLock);
+      window.removeEventListener('mousedown', cancelJumpLock);
     };
   }, [viewMode, activePart, activeSubject, visibleGroups.length]);
 
@@ -1077,7 +1107,7 @@ function App() {
                   <button
                     key={subj.subject}
                     type="button"
-                    className={`nav-tab ${isActive ? 'active' : ''}`}
+                    className={`nav-tab subj-${subj.id} ${isActive ? 'active' : ''}`}
                     aria-current={isActive ? 'page' : undefined}
                     onClick={() => handleSelectSubject(subj.subject)}
                   >
@@ -1233,6 +1263,16 @@ function App() {
               >
                 {theme === 'light' ? 'Dark mode' : 'Light mode'}
               </button>
+              <button
+                type="button"
+                className="util-link"
+                onClick={() => {
+                  safeSetStorage(UI_VERSION_STORAGE_KEY, 'classic');
+                  window.location.href = './classic.html';
+                }}
+              >
+                Classic view
+              </button>
             </div>
           </div>
 
@@ -1301,6 +1341,7 @@ function App() {
             );
           })()}
 
+          <div key={`${viewMode}-${viewMode === 'systems' ? activePart : activeSubject}`}>
           {visibleGroups.length === 0 ? (
             <div className="empty-state">
               {queryTrimmed ? (
@@ -1352,12 +1393,9 @@ function App() {
                       return (
                         <li
                           key={topic.id}
-                          className={`lecture-row ${hasNotes ? '' : 'no-notes'} ${viewMode === 'systems' ? '' : 'no-marker'}`}
+                          className={`lecture-row ${hasNotes ? '' : 'no-notes'}`}
+                          data-row-subj={viewMode === 'systems' ? subjectKey : undefined}
                         >
-                          {viewMode === 'systems' && (
-                            <span className={`subj-marker ${subjectKey}`} title={subjectDisplay} aria-hidden="true"></span>
-                          )}
-
                           <div className="lecture-text">
                             <span className="lecture-title">
                               {highlightText(topic.title, debouncedSearch)}
@@ -1376,7 +1414,7 @@ function App() {
                                 href={topic.gdoc}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="row-link"
+                                className="row-link row-link-notes"
                                 aria-label={`Notes: ${topic.title}`}
                                 onClick={() => handleResourceClick('gdoc', topic.title, topic.id)}
                               >
@@ -1388,12 +1426,15 @@ function App() {
                                 href={topic.nlm}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="row-link"
+                                className="row-link row-link-nlm"
                                 aria-label={`Open ${topic.title} in NotebookLM (new tab)`}
                                 onClick={() => handleResourceClick('notebook_lm', topic.title, topic.id)}
                               >
                                 NotebookLM ↗
                               </a>
+                            )}
+                            {hasG && !hasN && (
+                              <span className="row-link-spacer" aria-hidden="true"></span>
                             )}
                             {!hasG && !hasN && (
                               <span className="no-notes-label">No notes yet</span>
@@ -1417,6 +1458,7 @@ function App() {
               );
             })
           )}
+          </div>
 
           <footer className="site-footer">
             <span>MedVault · Curated medical lecture index</span>
@@ -1440,6 +1482,8 @@ function App() {
         onClick={scrollToTop}
         aria-label="Back to top"
         title="Back to top"
+        tabIndex={showBackToTop ? 0 : -1}
+        aria-hidden={!showBackToTop}
       >
         <IconArrowUp size={18} />
       </button>

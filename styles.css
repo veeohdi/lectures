@@ -31,6 +31,11 @@
 
   --danger: #B91C1C;
   --font-sans: 'Atkinson Hyperlegible Next', system-ui, sans-serif;
+
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+  --t-fast: 120ms;
+  --t-base: 170ms;
+  --t-meter: 260ms;
 }
 
 /* ─────────────────────────────────────────────
@@ -61,6 +66,19 @@
   --danger: #F87171;
 }
 
+/* Department-scoped accent overrides (Browse by subject) */
+:root[data-subject="ap"]    { --accent: #225A99; --accent-hover: #173F6E; --accent-tint: #E6EFF9; }
+:root[data-subject="cp"]    { --accent: #8A5E00; --accent-hover: #634200; --accent-tint: #F6EED9; }
+:root[data-subject="haem"]  { --accent: #8C2F39; --accent-hover: #661E26; --accent-tint: #F5E6E8; }
+:root[data-subject="micro"] { --accent: #1F6E43; --accent-hover: #144D2E; --accent-tint: #E5F2EB; }
+:root[data-subject="pharm"] { --accent: #6B3FA0; --accent-hover: #4C2A75; --accent-tint: #EFE9F7; }
+
+[data-theme="dark"][data-subject="ap"]    { --accent: #6BA8EA; --accent-hover: #9BC4F2; --accent-tint: #1C2A3B; }
+[data-theme="dark"][data-subject="cp"]    { --accent: #E0B24C; --accent-hover: #F0CE7D; --accent-tint: #2E2618; }
+[data-theme="dark"][data-subject="haem"]  { --accent: #DF828C; --accent-hover: #EEAAB1; --accent-tint: #331E22; }
+[data-theme="dark"][data-subject="micro"] { --accent: #5FC496; --accent-hover: #90D9B7; --accent-tint: #192D24; }
+[data-theme="dark"][data-subject="pharm"] { --accent: #B697EE; --accent-hover: #D2BFFA; --accent-tint: #272038; }
+
 /* ─────────────────────────────────────────────
    RESET & BASE
    ───────────────────────────────────────────── */
@@ -89,6 +107,22 @@ body {
   background: var(--bg);
   color: var(--ink);
   overflow-x: clip;
+  transition: background-color var(--t-base) var(--ease), color var(--t-base) var(--ease);
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes viewEnter {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes modalIn {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 
 button, input, textarea, select {
@@ -150,9 +184,13 @@ a {
    HEADER & PRIMARY NAV
    ───────────────────────────────────────────── */
 .site-header {
+  position: sticky;
+  top: 0;
+  z-index: 40;
   width: 100%;
   background: var(--bg);
   border-bottom: 1px solid var(--line);
+  transition: background-color var(--t-base) var(--ease), border-color var(--t-base) var(--ease);
 }
 
 .header-inner {
@@ -206,9 +244,10 @@ a {
   text-decoration: none;
   cursor: pointer;
   flex-shrink: 0;
+  transition: background-color var(--t-base) var(--ease), color var(--t-base) var(--ease);
 }
 
-.nav-tab:hover {
+.nav-tab:not(.active):hover {
   background: var(--hover);
   color: var(--ink);
 }
@@ -217,6 +256,14 @@ a {
   background: var(--ink);
   color: var(--ink-inverse);
   font-weight: 700;
+}
+
+.nav-tab.active.subj-ap,
+.nav-tab.active.subj-cp,
+.nav-tab.active.subj-haem,
+.nav-tab.active.subj-micro,
+.nav-tab.active.subj-pharm {
+  background: var(--accent);
 }
 
 /* Search Box */
@@ -232,6 +279,7 @@ a {
   background: var(--surface);
   color: var(--ink-2);
   cursor: pointer;
+  transition: background-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease), border-color var(--t-fast) var(--ease);
 }
 
 .mobile-search-toggle:hover {
@@ -252,6 +300,7 @@ a {
   border-radius: 6px;
   background: var(--surface);
   cursor: text;
+  transition: background-color var(--t-base) var(--ease), border-color var(--t-fast) var(--ease);
 }
 
 .search-box:hover {
@@ -303,6 +352,7 @@ a {
   background: transparent;
   color: var(--muted);
   cursor: pointer;
+  transition: background-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease);
 }
 
 .search-clear:hover {
@@ -320,8 +370,8 @@ a {
 
 @media (max-width: 639px) {
   .header-inner {
-    padding: 12px 20px;
-    gap: 10px 12px;
+    padding: 8px 20px;
+    gap: 6px 12px;
   }
 
   .mobile-search-toggle {
@@ -336,7 +386,7 @@ a {
   }
 
   .nav-tab {
-    min-height: 44px;
+    min-height: 40px;
   }
 
   .search-box {
@@ -350,6 +400,7 @@ a {
 
   .search-box.mobile-open {
     display: flex;
+    animation: viewEnter 140ms var(--ease);
   }
 }
 
@@ -375,8 +426,8 @@ a {
 @media (min-width: 1024px) {
   .sidebar {
     position: sticky;
-    top: 24px;
-    max-height: calc(100vh - 48px);
+    top: 93px;
+    max-height: calc(100vh - 117px);
     overflow-y: auto;
     padding-right: 4px;
   }
@@ -434,6 +485,7 @@ a {
   font-weight: 400;
   color: var(--ink);
   text-decoration: none;
+  transition: background-color 150ms var(--ease), color 150ms var(--ease);
 }
 
 .sidebar-link:hover {
@@ -451,6 +503,7 @@ a {
   flex-shrink: 0;
   font-size: 13px;
   color: var(--muted);
+  transition: color 150ms var(--ease);
 }
 
 .sidebar-link.active .sidebar-num,
@@ -468,6 +521,7 @@ a {
   font-size: 13px;
   color: var(--muted);
   flex-shrink: 0;
+  transition: color 150ms var(--ease);
 }
 
 /* Horizontal block scroller for 640px–1023px */
@@ -515,6 +569,7 @@ a {
   appearance: none;
   -webkit-appearance: none;
   cursor: pointer;
+  transition: background-color var(--t-base) var(--ease), color var(--t-base) var(--ease), border-color var(--t-base) var(--ease);
 }
 
 @media (max-width: 639px) {
@@ -565,6 +620,7 @@ a {
   height: 100%;
   border-radius: 3px;
   background: var(--accent);
+  transition: width var(--t-meter) var(--ease), background-color var(--t-base) var(--ease);
 }
 
 .coverage-cta {
@@ -583,6 +639,7 @@ a {
   font-weight: 700;
   text-decoration: none;
   cursor: pointer;
+  transition: color var(--t-fast) var(--ease);
 }
 
 .inline-link:hover {
@@ -607,6 +664,7 @@ a {
   font-weight: 700;
   line-height: 1.4;
   color: var(--accent);
+  transition: color var(--t-base) var(--ease);
 }
 
 .utility-links {
@@ -628,6 +686,7 @@ a {
   font-weight: 500;
   cursor: pointer;
   text-decoration: none;
+  transition: color var(--t-fast) var(--ease);
 }
 
 .util-link:hover {
@@ -703,11 +762,11 @@ a {
   flex-shrink: 0;
 }
 
-.legend-swatch.ap, .subj-marker.ap { background: var(--subj-ap); }
-.legend-swatch.cp, .subj-marker.cp { background: var(--subj-cp); }
-.legend-swatch.haem, .subj-marker.haem { background: var(--subj-haem); }
-.legend-swatch.micro, .subj-marker.micro { background: var(--subj-micro); }
-.legend-swatch.pharm, .subj-marker.pharm { background: var(--subj-pharm); }
+.legend-swatch.ap { background: var(--subj-ap); }
+.legend-swatch.cp { background: var(--subj-cp); }
+.legend-swatch.haem { background: var(--subj-haem); }
+.legend-swatch.micro { background: var(--subj-micro); }
+.legend-swatch.pharm { background: var(--subj-pharm); }
 
 .filter-checks {
   margin-left: auto;
@@ -747,7 +806,19 @@ a {
    ───────────────────────────────────────────── */
 .block-section {
   margin-top: 32px;
-  scroll-margin-top: 24px;
+  scroll-margin-top: 92px;
+}
+
+@media (max-width: 1023px) {
+  .block-section {
+    scroll-margin-top: 140px;
+  }
+}
+
+@media (max-width: 639px) {
+  .block-section {
+    scroll-margin-top: 120px;
+  }
 }
 
 .block-header {
@@ -792,19 +863,25 @@ a {
   gap: 4px 16px;
   padding: 12px 8px;
   border-bottom: 1px solid var(--line-soft);
+  transition: background-color var(--t-fast) var(--ease);
 }
 
 .lecture-row:hover {
   background: var(--hover);
 }
 
-.subj-marker {
-  width: 4px;
-  align-self: stretch;
-  min-height: 36px;
-  border-radius: 2px;
-  flex-shrink: 0;
-}
+/* Per-row department accents in Browse by system */
+.lecture-row[data-row-subj="ap"]    { --accent: #225A99; --accent-hover: #173F6E; }
+.lecture-row[data-row-subj="cp"]    { --accent: #8A5E00; --accent-hover: #634200; }
+.lecture-row[data-row-subj="haem"]  { --accent: #8C2F39; --accent-hover: #661E26; }
+.lecture-row[data-row-subj="micro"] { --accent: #1F6E43; --accent-hover: #144D2E; }
+.lecture-row[data-row-subj="pharm"] { --accent: #6B3FA0; --accent-hover: #4C2A75; }
+
+[data-theme="dark"] .lecture-row[data-row-subj="ap"]    { --accent: #6BA8EA; --accent-hover: #9BC4F2; }
+[data-theme="dark"] .lecture-row[data-row-subj="cp"]    { --accent: #E0B24C; --accent-hover: #F0CE7D; }
+[data-theme="dark"] .lecture-row[data-row-subj="haem"]  { --accent: #DF828C; --accent-hover: #EEAAB1; }
+[data-theme="dark"] .lecture-row[data-row-subj="micro"] { --accent: #5FC496; --accent-hover: #90D9B7; }
+[data-theme="dark"] .lecture-row[data-row-subj="pharm"] { --accent: #B697EE; --accent-hover: #D2BFFA; }
 
 .lecture-text {
   flex: 1 1 300px;
@@ -849,12 +926,31 @@ a {
   color: var(--accent);
   text-decoration: none;
   white-space: nowrap;
+  transition: color var(--t-fast) var(--ease);
 }
 
 .row-link:hover,
 .row-link:focus-visible {
   color: var(--accent-hover);
   text-decoration: underline;
+}
+
+.row-link-nlm {
+  min-width: 112px;
+  font-weight: 500;
+  color: var(--ink-2);
+  color: color-mix(in srgb, var(--accent) 52%, var(--muted));
+}
+
+.row-link-nlm:hover,
+.row-link-nlm:focus-visible {
+  color: var(--accent-hover);
+}
+
+.row-link-spacer {
+  display: inline-block;
+  width: 112px;
+  flex-shrink: 0;
 }
 
 .no-notes-label {
@@ -864,6 +960,10 @@ a {
   font-size: 14px;
   color: var(--muted-2);
   white-space: nowrap;
+}
+
+.lecture-row[data-row-subj] .no-notes-label {
+  color: color-mix(in srgb, var(--accent) 32%, var(--muted-2));
 }
 
 /* Quiet bookmark pin icon: only emphasized when pinned or row hovered */
@@ -880,6 +980,7 @@ a {
   color: var(--muted-2);
   opacity: 0;
   cursor: pointer;
+  transition: opacity var(--t-fast) var(--ease), color var(--t-fast) var(--ease);
 }
 
 .lecture-row:hover .pin-toggle,
@@ -908,27 +1009,27 @@ a {
 
 @media (max-width: 639px) {
   .lecture-text {
-    flex-basis: calc(100% - 20px);
+    flex-basis: 100%;
   }
 
   .lecture-actions {
     flex-basis: 100%;
     margin-left: 0;
-    padding-left: 20px;
-    margin-top: 4px;
-  }
-
-  .lecture-row.no-marker .lecture-text {
-    flex-basis: 100%;
-  }
-
-  .lecture-row.no-marker .lecture-actions {
     padding-left: 0;
+    margin-top: 4px;
   }
 
   .row-link,
   .no-notes-label {
     min-height: 40px;
+  }
+
+  .row-link-nlm {
+    min-width: 0;
+  }
+
+  .row-link-spacer {
+    display: none;
   }
 
   .pin-toggle {
@@ -977,6 +1078,7 @@ a {
   color: var(--accent);
   font-weight: 700;
   text-decoration: none;
+  transition: color var(--t-fast) var(--ease);
 }
 
 .footer-link:hover {
@@ -1002,6 +1104,10 @@ a {
   background: var(--surface);
   color: var(--ink-2);
   cursor: pointer;
+  opacity: 1;
+  transform: translateY(0);
+  pointer-events: auto;
+  transition: opacity var(--t-base) var(--ease), transform var(--t-base) var(--ease), background-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease), border-color var(--t-fast) var(--ease);
 }
 
 .back-to-top:hover {
@@ -1011,14 +1117,16 @@ a {
 }
 
 .back-to-top.hidden {
-  display: none;
+  opacity: 0;
+  transform: translateY(8px);
+  pointer-events: none;
 }
 
 .toast {
   position: fixed;
   bottom: 24px;
   left: 50%;
-  transform: translateX(-50%);
+  transform: translateX(-50%) translateY(0);
   z-index: 200;
   padding: 10px 16px;
   border-radius: 6px;
@@ -1027,10 +1135,13 @@ a {
   font-size: 14px;
   font-weight: 500;
   pointer-events: none;
+  opacity: 1;
+  transition: opacity var(--t-base) var(--ease), transform var(--t-base) var(--ease);
 }
 
 .toast.hidden {
-  display: none;
+  opacity: 0;
+  transform: translateX(-50%) translateY(8px);
 }
 
 /* ─────────────────────────────────────────────
@@ -1045,6 +1156,7 @@ a {
   justify-content: center;
   padding: 20px;
   background: rgba(21, 23, 26, 0.52);
+  animation: fadeIn 140ms var(--ease);
 }
 
 .modal-panel {
@@ -1053,6 +1165,8 @@ a {
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 6px;
+  animation: modalIn 160ms var(--ease);
+  transition: background-color var(--t-base) var(--ease), border-color var(--t-base) var(--ease);
 }
 
 .modal-panel.wide {
@@ -1086,6 +1200,7 @@ a {
   background: transparent;
   color: var(--muted);
   cursor: pointer;
+  transition: background-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease);
 }
 
 .modal-close:hover {
@@ -1161,6 +1276,7 @@ a {
   font-size: 14px;
   font-weight: 500;
   cursor: pointer;
+  transition: background-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease), border-color var(--t-fast) var(--ease);
 }
 
 .request-type-btn:hover:not(:disabled) {
@@ -1196,6 +1312,7 @@ a {
   font-size: 14px;
   font-weight: 700;
   cursor: pointer;
+  transition: background-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease), border-color var(--t-fast) var(--ease), opacity var(--t-fast) var(--ease);
 }
 
 .btn:hover:not(:disabled) {

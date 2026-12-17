@@ -1,12 +1,16 @@
-const CACHE_NAME = 'medvault-cache-v2';
+const CACHE_NAME = 'medvault-cache-v8';
 
 const CORE_ASSETS = [
   './',
   './index.html',
-  './styles.css?v=28',
+  './styles.css?v=32',
   './data.js?v=19',
   './studyBlocks.js?v=2',
-  './app.js?v=23',
+  './app.js?v=29',
+  './classic.html',
+  './classic.css?v=1',
+  './classic.js?v=1',
+  './constellation.js?v=13',
   './manifest.json',
   './icons/icon.svg',
   './icons/icon-192.png',
@@ -16,6 +20,7 @@ const CORE_ASSETS = [
 const CDN_ASSETS = [
   'https://unpkg.com/react@18.3.1/umd/react.production.min.js',
   'https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js',
+  'https://unpkg.com/framer-motion@10.16.4/dist/framer-motion.js',
 ];
 
 const BYPASS_HOSTS = new Set([
@@ -85,7 +90,7 @@ self.addEventListener('fetch', (event) => {
           const cached = await caches.match(request);
           if (cached) return cached;
           if (request.mode === 'navigate') {
-            return caches.match('./index.html');
+            return caches.match(url.pathname.endsWith('/classic.html') ? './classic.html' : './index.html');
           }
           throw new Error('Offline and not cached');
         })

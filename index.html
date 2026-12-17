@@ -26,7 +26,28 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;500;700;800&display=swap" rel="stylesheet">
 
-    <link rel="stylesheet" href="styles.css?v=28">
+    <!-- UI preference: redirect classic users before render -->
+    <script>
+      (function() {
+        try {
+          var params = new URLSearchParams(window.location.search);
+          var uiParam = params.get('ui');
+          if (uiParam === 'new') {
+            localStorage.setItem('medvault-ui', 'new');
+            params.delete('ui');
+            var qs = params.toString();
+            window.history.replaceState(null, '', window.location.pathname + (qs ? '?' + qs : '') + window.location.hash);
+          } else if (uiParam === 'classic') {
+            localStorage.setItem('medvault-ui', 'classic');
+            window.location.replace('./classic.html');
+          } else if (localStorage.getItem('medvault-ui') === 'classic') {
+            window.location.replace('./classic.html');
+          }
+        } catch (e) {}
+      })();
+    </script>
+
+    <link rel="stylesheet" href="styles.css?v=32">
 
     <!-- Theme: follow system preference or manual override before render -->
     <script>
@@ -54,7 +75,7 @@
 
     <script src="data.js?v=19"></script>
     <script src="studyBlocks.js?v=2"></script>
-    <script src="app.js?v=23"></script>
+    <script src="app.js?v=29"></script>
     <script>
       if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
         window.addEventListener('load', function () {
