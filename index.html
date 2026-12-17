@@ -12,13 +12,15 @@
 
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="description" content="MedVault — A beautifully curated archive of medical lecture notes for Pathology, Pharmacology, Haematology and Microbiology. Instant access to Google Docs and NotebookLM.">
-    <meta name="theme-color" content="#08080f">
+    <meta name="description" content="MedVault — Curated archive of medical lecture notes for Pathology, Pharmacology, Haematology and Microbiology.">
+    <meta name="theme-color" content="#101113">
     <title>MedVault — Lecture Archive</title>
 
-    <link rel="stylesheet" href="styles.css?v=25">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;1,6..72,500&display=swap" rel="stylesheet">
 
-
+    <link rel="stylesheet" href="styles.css?v=27">
 
     <!-- Theme: apply saved preference before render to prevent flash -->
     <script>
@@ -29,30 +31,23 @@
         } catch (e) {}
         if (saved === 'light') {
           document.documentElement.setAttribute('data-theme', 'light');
-          document.querySelector('meta[name="theme-color"]').setAttribute('content', '#d8dce6');
+          document.querySelector('meta[name="theme-color"]').setAttribute('content', '#f7f6f2');
         } else {
           document.documentElement.setAttribute('data-theme', 'dark');
-          document.querySelector('meta[name="theme-color"]').setAttribute('content', '#08080f');
+          document.querySelector('meta[name="theme-color"]').setAttribute('content', '#101113');
         }
       })();
     </script>
 </head>
 <body>
-    <!-- Animated mesh background -->
-    <div class="mesh-bg" aria-hidden="true">
-      <canvas id="constellation-canvas"></canvas>
-    </div>
-    <div class="noise-overlay" aria-hidden="true"></div>
-
     <div id="root"></div>
 
     <script crossorigin src="https://unpkg.com/react@18.3.1/umd/react.production.min.js"></script>
     <script crossorigin src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
     <script src="https://unpkg.com/framer-motion@10.16.4/dist/framer-motion.js"></script>
 
-    <script src="constellation.js?v=13"></script>
     <script src="data.js?v=19"></script>
     <script src="studyBlocks.js?v=1"></script>
-    <script src="app.js?v=20"></script>
+    <script src="app.js?v=22"></script>
 </body>
 </html>

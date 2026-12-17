@@ -19,6 +19,21 @@
 
         /* ─── HELPERS ─── */
         const CUSTOM_LINKS_STORAGE_KEY = 'medvault-custom-links';
+        const BOOKMARKS_STORAGE_KEY = 'medvault-bookmarks';
+
+        function loadInitialBookmarks() {
+          try {
+            const raw = safeGetStorage(BOOKMARKS_STORAGE_KEY);
+            if (!raw) return new Set();
+            const parsed = JSON.parse(raw);
+            if (Array.isArray(parsed)) {
+              return new Set(parsed.filter(id => typeof id === 'string'));
+            }
+          } catch {
+            // Ignore malformed bookmarks
+          }
+          return new Set();
+        }
 
         function isValidHttpUrl(value) {
           if (typeof value !== 'string') return false;
@@ -94,8 +109,8 @@
         }
 
         /* ─── SVG ICONS ─── */
-        const Icon = ({ children, size = 24, className = "", style }) => (
-          <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} style={style}>{children}</svg>
+        const Icon = ({ children, size = 24, className = "", style, fill = "none" }) => (
+          <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill={fill} stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={className} style={style}>{children}</svg>
         );
 
         const IconSearch = (p) => <Icon {...p}><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></Icon>;
@@ -106,52 +121,27 @@
         const IconX = (p) => <Icon {...p}><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></Icon>;
         const IconCopy = (p) => <Icon {...p}><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></Icon>;
         const IconCheck = (p) => <Icon {...p}><polyline points="20 6 9 17 4 12"/></Icon>;
-        const IconHistory = (p) => <Icon {...p}><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></Icon>;
-        const IconMessageCircle = (p) => <Icon {...p}><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></Icon>;
-
-        // Sun icon for light mode
         const IconSun = (p) => <Icon {...p}><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></Icon>;
-
-        // Moon icon for dark mode
         const IconMoon = (p) => <Icon {...p}><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></Icon>;
-
-        // Subject icons
-        const IconMicroscope = (p) => <Icon {...p}><path d="M6 18h8"/><path d="M3 22h18"/><path d="M14 22a7 7 0 1 0 0-14h-1"/><path d="M9 14h2"/><path d="M9 12a2 2 0 0 1-2-2V6h6v4a2 2 0 0 1-2 2Z"/><path d="M12 6V3a1 1 0 0 0-1-1H9a1 1 0 0 0-1 1v3"/></Icon>;
-        const IconBeaker = (p) => <Icon {...p}><path d="M4.5 3h15"/><path d="M6 3v16a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V3"/><path d="M6 14h12"/></Icon>;
-        const IconDroplet = (p) => <Icon {...p}><path d="M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5C6 11.1 5 13 5 15a7 7 0 0 0 7 7z"/></Icon>;
-        const IconShieldAlert = (p) => <Icon {...p}><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></Icon>;
-        const IconPill = (p) => <Icon {...p}><path d="m10.5 20.5 10-10a4.95 4.95 0 1 0-7-7l-10 10a4.95 4.95 0 1 0 7 7Z"/><path d="m8.5 8.5 7 7"/></Icon>;
         const IconLayers = (p) => <Icon {...p}><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></Icon>;
-        const IconActivity = (p) => <Icon {...p}><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></Icon>;
+        const IconBookmark = ({ filled, ...p }) => <Icon {...p} fill={filled ? "currentColor" : "none"}><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/></Icon>;
+        const IconChevronDown = (p) => <Icon {...p}><polyline points="6 9 12 15 18 9"/></Icon>;
+        const IconArrowUp = (p) => <Icon {...p}><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></Icon>;
 
         /* ─── SUBJECT METADATA ─── */
         const SUBJECT_META = {
-          "Anatomical Pathology": { key: "pathology", short: "AP", icon: IconMicroscope },
-          "Chemical Pathology":   { key: "chemistry", short: "CP", icon: IconBeaker },
-          "Haematology":          { key: "haematology", short: "Haem", icon: IconDroplet },
-          "Medical Microbiology": { key: "microbiology", short: "Micro", icon: IconShieldAlert },
-          "Pharmacology":         { key: "pharmacology", short: "Pharm", icon: IconPill },
-        };
-
-        const PART_ICON_MAP = {
-          layers: IconLayers,
-          droplet: IconDroplet,
-          activity: IconActivity,
-          shield: IconShieldAlert,
-          book: IconBookOpen,
+          "Anatomical Pathology": { key: "pathology", short: "AP" },
+          "Chemical Pathology":   { key: "chemistry", short: "CP" },
+          "Haematology":          { key: "haematology", short: "Haem" },
+          "Medical Microbiology": { key: "microbiology", short: "Micro" },
+          "Pharmacology":         { key: "pharmacology", short: "Pharm" },
         };
 
         const getSubjectMeta = (name) =>
-          SUBJECT_META[name] || { key: "pathology", short: name, icon: IconBookOpen };
+          SUBJECT_META[name] || { key: "pathology", short: name };
 
-
-        const ANIM_FULL_SEC = {
-          initial: { opacity: 0, y: 50, scale: 0.95 },
-          whileInView: { opacity: 1, y: 0, scale: 1 },
-          viewport: { once: true, margin: "0px 0px -40px 0px" }
-        };
-        const ANIM_TOPIC = { initial: { opacity: 0, x: -6 }, animate: { opacity: 1, x: 0 }, exit: { opacity: 0 } };
-        const ANIM_EXIT = { opacity: 0, scale: 0.96 };
+        const makeSectionAnchor = (subject, instructor) =>
+          'sec-' + (subject + '-' + instructor).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
         /* ─── THEME HOOK ─── */
         function useTheme() {
@@ -165,7 +155,7 @@
             document.documentElement.setAttribute('data-theme', next);
             safeSetStorage('medvault-theme', next);
             document.querySelector('meta[name="theme-color"]')
-              ?.setAttribute('content', next === 'dark' ? '#08080f' : '#d8dce6');
+              ?.setAttribute('content', next === 'dark' ? '#101113' : '#f7f6f2');
           }, [theme]);
 
           return { theme, toggle };
@@ -219,7 +209,6 @@
           useEffect(() => {
             if (easterEggFound) {
               document.body.classList.add('easter-egg');
-              // Play a fun little haptic if on mobile
               if (navigator.vibrate) navigator.vibrate([100, 50, 100]);
             }
           }, [easterEggFound]);
@@ -256,7 +245,7 @@
               } else {
                 setErrorMsg('Could not send — please try again.');
               }
-            } catch (err) {
+            } catch {
               setErrorMsg('Could not send — please try again.');
             } finally {
               setIsSubmitting(false);
@@ -269,33 +258,34 @@
                 role="dialog"
                 aria-modal="true"
                 aria-labelledby="easter-egg-title"
-                initial={{ scale: 0.94, y: 12 }}
+                initial={{ scale: 0.97, y: 8 }}
                 animate={{ scale: 1, y: 0 }}
-                exit={{ scale: 0.94, y: 12 }}
-                transition={{ type: "spring", damping: 28, stiffness: 380 }}
+                exit={{ scale: 0.97, y: 8 }}
+                transition={{ duration: 0.16 }}
                 className="modal-panel"
               >
-                <div className="glass-bg" aria-hidden="true"></div>
                 <div className="modal-header">
-                  <h2 id="easter-egg-title" className="modal-title">🎉 You found a secret!</h2>
+                  <h2 id="easter-egg-title" className="modal-title">Secret unlocked</h2>
                   <button type="button" className="modal-close" onClick={onClose} aria-label="Close"><IconX size={15} /></button>
                 </div>
-                <div className="modal-body" style={{ textAlign: 'center' }}>
-                  <p style={{ marginBottom: '16px', lineHeight: 1.5 }}>You've uncovered one of the hidden Easter Eggs! If you'd like to let the creator know you found it, enter your name below.</p>
-                  <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                <div className="modal-body">
+                  <p className="modal-desc">You found one of the hidden shortcuts. Optionally leave your name to send a note to the author.</p>
+                  <form onSubmit={handleSubmit} className="modal-stack">
                     <input
                       type="text"
-                      className="link-input"
-                      style={{ marginBottom: 0 }}
+                      className="field-input"
                       placeholder="Your name (optional)"
                       value={name}
                       onChange={e => { setName(e.target.value); if (errorMsg) setErrorMsg(''); }}
                       disabled={isSubmitting || isSent}
                     />
                     {errorMsg && <p className="form-error" role="alert">{errorMsg}</p>}
-                    <button type="submit" className="btn btn-primary" disabled={isSubmitting || isSent}>
-                      {isSent ? 'Sent! 🎉' : isSubmitting ? 'Sending...' : 'Let them know!'}
-                    </button>
+                    <div className="modal-actions">
+                      <button type="button" className="btn btn-ghost" onClick={onClose} disabled={isSubmitting}>Close</button>
+                      <button type="submit" className="btn btn-primary" disabled={isSubmitting || isSent}>
+                        {isSent ? 'Sent' : isSubmitting ? 'Sending…' : 'Send note'}
+                      </button>
+                    </div>
                   </form>
                 </div>
               </motion.div>
@@ -318,11 +308,11 @@
           }, []);
 
           const reqTypes = [
-            { value: 'new_topic', label: '📚 Request a new topic' },
-            { value: 'update_existing', label: '🔄 Update an existing topic' },
-            { value: 'add_notebook', label: '📓 Add NotebookLM link' },
-            { value: 'report_issue', label: '🐛 Report an issue' },
-            { value: 'other', label: '💬 Other feedback' },
+            { value: 'new_topic', label: 'New topic' },
+            { value: 'update_existing', label: 'Update topic' },
+            { value: 'add_notebook', label: 'Add NotebookLM' },
+            { value: 'report_issue', label: 'Report issue' },
+            { value: 'other', label: 'Other feedback' },
           ];
 
           const handleSubmit = async (e) => {
@@ -343,12 +333,12 @@
               });
               if (response.ok) {
                 setIsSent(true);
-                showToast('Request submitted! 🎉');
+                showToast('Request submitted');
                 closeTimer.current = setTimeout(() => onClose(), 1200);
               } else {
                 setErrorMsg('Error — please try again.');
               }
-            } catch (err) {
+            } catch {
               setErrorMsg('Error — please try again.');
             } finally {
               setIsSubmitting(false);
@@ -361,44 +351,42 @@
                 role="dialog"
                 aria-modal="true"
                 aria-labelledby="request-modal-title"
-                initial={{ scale: 0.94, y: 12 }}
+                initial={{ scale: 0.97, y: 8 }}
                 animate={{ scale: 1, y: 0 }}
-                exit={{ scale: 0.94, y: 12 }}
-                transition={{ type: "spring", damping: 28, stiffness: 380 }}
+                exit={{ scale: 0.97, y: 8 }}
+                transition={{ duration: 0.16 }}
                 className="modal-panel wide"
               >
-                <div className="glass-bg" aria-hidden="true"></div>
                 <div className="modal-header">
-                  <h2 id="request-modal-title" className="modal-title"><IconMessageCircle size={18} style={{ color: 'var(--accent-active)' }} /> Request an Update</h2>
+                  <h2 id="request-modal-title" className="modal-title">Request an Update</h2>
                   <button type="button" className="modal-close" onClick={onClose} aria-label="Close"><IconX size={15} /></button>
                 </div>
                 <div className="modal-body">
                   {isSent ? (
                     <div className="request-success">
-                      <div className="request-success-icon">✅</div>
-                      <h3 className="request-success-title">Request Received!</h3>
-                      <p className="request-success-text">We'll review your request and work on it soon.</p>
+                      <div className="request-success-mark"><IconCheck size={20} /></div>
+                      <h3 className="request-success-title">Request received</h3>
+                      <p className="request-success-text">Thank you — we will review it and update the archive.</p>
                     </div>
                   ) : (
                     <form onSubmit={handleSubmit} className="request-form">
-                      <p className="request-form-desc">Missing a lecture or topic? Let us know what you'd like added or updated.</p>
-                      
+                      <p className="modal-desc">Missing a lecture, slide link, or NotebookLM summary? Let us know below.</p>
+
                       <div className="request-field">
                         <label className="request-label" htmlFor="req-name">Your name <span className="request-optional">(optional)</span></label>
                         <input
                           id="req-name"
                           type="text"
-                          className="link-input"
+                          className="field-input"
                           placeholder="e.g. John"
                           value={name}
                           onChange={e => setName(e.target.value)}
                           disabled={isSubmitting}
-                          style={{ marginBottom: 0 }}
                         />
                       </div>
 
                       <div className="request-field">
-                        <label className="request-label">What would you like?</label>
+                        <label className="request-label">Category</label>
                         <div className="request-type-grid">
                           {reqTypes.map(rt => (
                             <button
@@ -420,9 +408,9 @@
                           id="req-message"
                           className="request-textarea"
                           placeholder={reqType === 'new_topic' ? 'e.g. "Antifungal drugs" under Pharmacology, Prof. Adu'
-                            : reqType === 'update_existing' ? 'e.g. The Haematology lecture on Anaemias needs the Google Docs link'
-                            : reqType === 'report_issue' ? 'Describe the issue you encountered...'
-                            : 'Tell us more...'}
+                            : reqType === 'update_existing' ? 'e.g. Haematology lecture on Anaemias needs the Google Docs link'
+                            : reqType === 'report_issue' ? 'Describe the issue you encountered…'
+                            : 'Tell us more…'}
                           value={message}
                           onChange={e => { setMessage(e.target.value); if (errorMsg) setErrorMsg(''); }}
                           disabled={isSubmitting}
@@ -435,7 +423,7 @@
                       <div className="modal-actions">
                         <button type="button" className="btn btn-ghost" onClick={onClose} disabled={isSubmitting}>Cancel</button>
                         <button type="submit" className="btn btn-primary" disabled={isSubmitting || !message.trim()}>
-                          {isSubmitting ? 'Sending...' : 'Submit Request'}
+                          {isSubmitting ? 'Sending…' : 'Submit Request'}
                         </button>
                       </div>
                     </form>
@@ -465,7 +453,12 @@
           const [debouncedSearch, setDebouncedSearch] = useState("");
           const [activeSubject, setActiveSubject] = useState("All");
           const [activePart, setActivePart] = useState("All");
-          const [isNavStuck, setIsNavStuck] = useState(false);
+          const [bookmarkedIds, setBookmarkedIds] = useState(loadInitialBookmarks);
+          const [onlyBookmarked, setOnlyBookmarked] = useState(false);
+          const [statusFilter, setStatusFilter] = useState('all');
+          const [collapsedGroups, setCollapsedGroups] = useState(() => new Set());
+          const [activeAnchorId, setActiveAnchorId] = useState('');
+          const [showBackToTop, setShowBackToTop] = useState(false);
           const [copiedId, setCopiedId] = useState(null);
           const [toast, setToast] = useState({ visible: false, message: '' });
           const [linkModal, setLinkModal] = useState({ isOpen: false });
@@ -478,13 +471,12 @@
           const [commitError, setCommitError] = useState(null);
 
           const searchRef = useRef(null);
-          const navSentinelRef = useRef(null);
+          const sidebarRef = useRef(null);
           const commitsLoadedRef = useRef(false);
           const { theme, toggle: toggleTheme } = useTheme();
-
           const { easterEggFound, setEasterEggFound, handleLogoClick } = useEasterEggs();
 
-          // Debounce
+          // Debounce search
           useEffect(() => {
             const timer = setTimeout(() => {
               if (searchTerm.trim().toLowerCase() === 'liquidglass') {
@@ -494,7 +486,7 @@
                 return;
               }
               setDebouncedSearch(searchTerm);
-            }, 300);
+            }, 220);
             return () => clearTimeout(timer);
           }, [searchTerm, setEasterEggFound]);
 
@@ -569,38 +561,27 @@
             return () => controller.abort();
           }, [isChangelogOpen]);
 
-          useEffect(() => {
-            const el = navSentinelRef.current;
-            if (!el || typeof IntersectionObserver === 'undefined') return;
-            const obs = new IntersectionObserver(
-              ([entry]) => setIsNavStuck(!entry.isIntersecting),
-              { threshold: 0 }
-            );
-            obs.observe(el);
-            return () => obs.disconnect();
+          const scrollToTop = useCallback(() => {
+            if (window.scrollY > 24) {
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }
           }, []);
-
-          const scrollToNavTop = useCallback(() => {
-            if (!isNavStuck || !navSentinelRef.current) return;
-            const top = Math.max(0, navSentinelRef.current.getBoundingClientRect().top + window.scrollY - 8);
-            window.scrollTo({ top, behavior: 'smooth' });
-          }, [isNavStuck]);
 
           const handleViewModeChange = useCallback((next) => {
             setViewMode(next);
             safeSetStorage('medvault-view-mode', next);
-            scrollToNavTop();
-          }, [scrollToNavTop]);
+            scrollToTop();
+          }, [scrollToTop]);
 
           const handleSelectSubject = useCallback((subj) => {
             setActiveSubject(subj);
-            scrollToNavTop();
-          }, [scrollToNavTop]);
+            scrollToTop();
+          }, [scrollToTop]);
 
           const handleSelectPart = useCallback((partId) => {
             setActivePart(partId);
-            scrollToNavTop();
-          }, [scrollToNavTop]);
+            scrollToTop();
+          }, [scrollToTop]);
 
           const hydratedParts = useMemo(() => {
             const topicMap = new Map();
@@ -623,9 +604,9 @@
 
             const assignedIds = new Set();
             const curriculum = typeof studyCurriculum !== 'undefined' ? studyCurriculum : [];
-            const parts = curriculum.map(part => ({
-              ...part,
-              blocks: part.blocks.map(block => {
+            const parts = curriculum.map(part => {
+              let partCount = 0;
+              const blocks = part.blocks.map(block => {
                 const items = [];
                 block.topicIds.forEach(id => {
                   const found = topicMap.get(id);
@@ -634,9 +615,11 @@
                     items.push(found);
                   }
                 });
+                partCount += items.length;
                 return { ...block, items };
-              }).filter(block => block.items.length > 0),
-            })).filter(part => part.blocks.length > 0);
+              }).filter(block => block.items.length > 0);
+              return { ...part, totalCount: partCount, blocks };
+            }).filter(part => part.blocks.length > 0);
 
             const unassignedItems = [];
             topicMap.forEach((entry, id) => {
@@ -648,7 +631,7 @@
                 title: 'Unassigned Topics',
                 shortTitle: 'Unassigned',
                 accentKey: 'chemistry',
-                iconKey: 'book',
+                totalCount: unassignedItems.length,
                 blocks: [{
                   id: 'block-unassigned',
                   number: null,
@@ -661,7 +644,24 @@
             return parts;
           }, [data]);
 
-          // Atmosphere shift — set data-subject on root to trigger CSS color morph
+          const subjectTotals = useMemo(() => {
+            let all = 0;
+            const bySubject = {};
+            data.forEach(subj => {
+              let count = 0;
+              subj.sections.forEach(sec => { count += sec.topics.length; });
+              bySubject[subj.subject] = count;
+              all += count;
+            });
+            return { all, bySubject };
+          }, [data]);
+
+          const totalPartsTopics = useMemo(
+            () => hydratedParts.reduce((acc, p) => acc + p.totalCount, 0),
+            [hydratedParts]
+          );
+
+          // Subtle active accent attribute on documentElement
           useEffect(() => {
             const root = document.documentElement;
             if (viewMode === 'systems') {
@@ -693,8 +693,70 @@
           const showToast = useCallback((msg) => {
             setToast({ visible: true, message: msg });
             clearTimeout(toastTimeout.current);
-            toastTimeout.current = setTimeout(() => setToast({ visible: false, message: '' }), 3000);
+            toastTimeout.current = setTimeout(() => setToast({ visible: false, message: '' }), 2800);
           }, []);
+
+          const toggleBookmark = useCallback((topicId) => {
+            let added = false;
+            setBookmarkedIds(prev => {
+              const next = new Set(prev);
+              if (next.has(topicId)) {
+                next.delete(topicId);
+              } else {
+                next.add(topicId);
+                added = true;
+              }
+              safeSetStorage(BOOKMARKS_STORAGE_KEY, JSON.stringify(Array.from(next)));
+              return next;
+            });
+            showToast(added ? 'Pinned for review' : 'Removed from pinned');
+          }, [showToast]);
+
+          const handleToggleOnlyBookmarked = useCallback(() => {
+            setOnlyBookmarked(prev => {
+              const next = !prev;
+              if (next && bookmarkedIds.size > 0) {
+                if (viewMode === 'subjects' && activeSubject !== 'All') {
+                  const activeSubjObj = data.find(s => s.subject === activeSubject);
+                  const hasAnyInSubject = activeSubjObj?.sections.some(sec =>
+                    sec.topics.some(t => bookmarkedIds.has(t.id))
+                  );
+                  if (!hasAnyInSubject) setActiveSubject('All');
+                } else if (viewMode === 'systems' && activePart !== 'All') {
+                  const activePartObj = hydratedParts.find(p => p.id === activePart);
+                  const hasAnyInPart = activePartObj?.blocks.some(b =>
+                    b.items.some(item => bookmarkedIds.has(item.topic.id))
+                  );
+                  if (!hasAnyInPart) setActivePart('All');
+                }
+              }
+              return next;
+            });
+          }, [bookmarkedIds, viewMode, activeSubject, activePart, data, hydratedParts]);
+
+          const handleToggleStatusFilter = useCallback((target) => {
+            setStatusFilter(prev => prev === target ? 'all' : target);
+          }, []);
+
+          const handleResetFilters = useCallback(() => {
+            setSearchTerm("");
+            setDebouncedSearch("");
+            setOnlyBookmarked(false);
+            setStatusFilter('all');
+          }, []);
+
+          const matchesTopicFilters = useCallback((topic) => {
+            if (onlyBookmarked && !bookmarkedIds.has(topic.id)) return false;
+            if (statusFilter === 'partial') {
+              const hasG = isValidHttpUrl(topic.gdoc);
+              const hasN = isValidHttpUrl(topic.nlm);
+              return (hasG || hasN) && !(hasG && hasN);
+            }
+            if (statusFilter === 'none') {
+              return !isValidHttpUrl(topic.gdoc) && !isValidHttpUrl(topic.nlm);
+            }
+            return true;
+          }, [onlyBookmarked, bookmarkedIds, statusFilter]);
 
           const handleSaveLink = useCallback(() => {
             const trimmed = newUrlInput.trim();
@@ -724,7 +786,7 @@
             } catch {
               // Ignore storage parse/write errors
             }
-            showToast(`Linked to ${type === 'gdoc' ? 'Google Docs' : 'NotebookLM'}!`);
+            showToast(`Linked to ${type === 'gdoc' ? 'Google Docs' : 'NotebookLM'}`);
             closeLinkModal();
           }, [linkModal, newUrlInput, showToast, closeLinkModal]);
 
@@ -755,7 +817,7 @@
             }
             if (copied) {
               setCopiedId(id);
-              showToast("Link copied!");
+              showToast("Link copied");
               clearTimeout(copiedTimeout.current);
               copiedTimeout.current = setTimeout(() => setCopiedId(null), 2000);
             } else {
@@ -773,438 +835,879 @@
             }
           }, []);
 
+          const isSearching = debouncedSearch.trim().length > 0;
 
-
-          const { filteredData, totalTopics } = useMemo(() => {
+          const { filteredData, totalTopics, subjectStatusCounts } = useMemo(() => {
             const query = (debouncedSearch || '').trim();
-
             let total = 0;
+            let partialCount = 0;
+            let noneCount = 0;
+
             const filtered = data
               .filter(s => activeSubject === "All" || s.subject === activeSubject)
               .map(s => {
+                let subjTotal = 0;
+                const subjectMatches = query ? fuzzyMatch(s.subject, query) : false;
                 const mappedSections = s.sections
                   .map(sec => {
-                    const filteredTopics = sec.topics.filter(t => fuzzyMatch(t.title, query));
-                    total += filteredTopics.length;
+                    const instructorMatches = query ? fuzzyMatch(sec.instructor, query) : false;
+                    const searchMatchedTopics = sec.topics.filter(t => {
+                      if (onlyBookmarked && !bookmarkedIds.has(t.id)) return false;
+                      return !query || subjectMatches || instructorMatches || fuzzyMatch(t.title, query);
+                    });
+
+                    searchMatchedTopics.forEach(t => {
+                      const hasG = isValidHttpUrl(t.gdoc);
+                      const hasN = isValidHttpUrl(t.nlm);
+                      if ((hasG || hasN) && !(hasG && hasN)) partialCount += 1;
+                      else if (!hasG && !hasN) noneCount += 1;
+                    });
+
+                    const filteredTopics = searchMatchedTopics.filter(t => matchesTopicFilters(t));
+                    subjTotal += filteredTopics.length;
                     return { ...sec, topics: filteredTopics };
                   })
                   .filter(sec => sec.topics.length > 0);
-                return { ...s, sections: mappedSections };
+                total += subjTotal;
+                return { ...s, totalCount: subjTotal, sections: mappedSections };
               })
               .filter(s => s.sections.length > 0);
 
-            return { filteredData: filtered, totalTopics: total };
-          }, [data, debouncedSearch, activeSubject]);
+            return { filteredData: filtered, totalTopics: total, subjectStatusCounts: { partialCount, noneCount } };
+          }, [data, debouncedSearch, activeSubject, onlyBookmarked, bookmarkedIds, matchesTopicFilters]);
 
-          const { filteredParts, totalSystemTopics, totalSystemBlocks } = useMemo(() => {
+          const { filteredParts, totalSystemTopics, totalSystemBlocks, systemStatusCounts } = useMemo(() => {
             const query = (debouncedSearch || '').trim();
             let topicTotal = 0;
             let blockTotal = 0;
+            let partialCount = 0;
+            let noneCount = 0;
 
             const parts = hydratedParts
               .filter(part => activePart === "All" || part.id === activePart)
               .map(part => {
+                let partCount = 0;
                 const filteredBlocks = part.blocks
                   .map(block => {
                     const blockLabel = block.number != null ? `Block ${block.number} ${block.title}` : block.title;
                     const blockMatches = query ? fuzzyMatch(blockLabel, query) : false;
-                    const filteredItems = (!query || blockMatches)
-                      ? block.items
-                      : block.items.filter(item =>
-                          fuzzyMatch(item.topic.title, query) ||
-                          fuzzyMatch(item.subject, query) ||
-                          fuzzyMatch(item.instructor, query)
-                        );
+                    const searchMatchedItems = block.items.filter(item => {
+                      if (onlyBookmarked && !bookmarkedIds.has(item.topic.id)) return false;
+                      if (!query || blockMatches) return true;
+                      return (
+                        fuzzyMatch(item.topic.title, query) ||
+                        fuzzyMatch(item.subject, query) ||
+                        fuzzyMatch(item.instructor, query)
+                      );
+                    });
+
+                    searchMatchedItems.forEach(item => {
+                      const hasG = isValidHttpUrl(item.topic.gdoc);
+                      const hasN = isValidHttpUrl(item.topic.nlm);
+                      if ((hasG || hasN) && !(hasG && hasN)) partialCount += 1;
+                      else if (!hasG && !hasN) noneCount += 1;
+                    });
+
+                    const filteredItems = searchMatchedItems.filter(item => matchesTopicFilters(item.topic));
                     if (filteredItems.length > 0) {
                       blockTotal += 1;
+                      partCount += filteredItems.length;
                       topicTotal += filteredItems.length;
                     }
                     return { ...block, items: filteredItems };
                   })
                   .filter(block => block.items.length > 0);
-                return { ...part, blocks: filteredBlocks };
+                return { ...part, visibleCount: partCount, blocks: filteredBlocks };
               })
               .filter(part => part.blocks.length > 0);
 
-            return { filteredParts: parts, totalSystemTopics: topicTotal, totalSystemBlocks: blockTotal };
-          }, [hydratedParts, debouncedSearch, activePart]);
+            return {
+              filteredParts: parts,
+              totalSystemTopics: topicTotal,
+              totalSystemBlocks: blockTotal,
+              systemStatusCounts: { partialCount, noneCount }
+            };
+          }, [hydratedParts, debouncedSearch, activePart, onlyBookmarked, bookmarkedIds, matchesTopicFilters]);
+
+          const activeStatusCounts = viewMode === 'systems' ? systemStatusCounts : subjectStatusCounts;
+
+          const visibleCardIds = useMemo(() => {
+            if (viewMode === 'systems') {
+              return filteredParts.flatMap(part => part.blocks.map(block => block.id));
+            }
+            return filteredData.flatMap(subj =>
+              subj.sections.map(sec => makeSectionAnchor(subj.subject, sec.instructor))
+            );
+          }, [viewMode, filteredData, filteredParts]);
+
+          const allVisibleCollapsed = visibleCardIds.length > 0 && visibleCardIds.every(id => collapsedGroups.has(id));
+
+          const toggleGroupCollapsed = useCallback((cardId) => {
+            setCollapsedGroups(prev => {
+              const next = new Set(prev);
+              if (next.has(cardId)) next.delete(cardId);
+              else next.add(cardId);
+              return next;
+            });
+          }, []);
+
+          const handleToggleCollapseAll = useCallback(() => {
+            setCollapsedGroups(prev => {
+              const next = new Set(prev);
+              if (visibleCardIds.length > 0 && visibleCardIds.every(id => next.has(id))) {
+                visibleCardIds.forEach(id => next.delete(id));
+              } else {
+                visibleCardIds.forEach(id => next.add(id));
+              }
+              return next;
+            });
+          }, [visibleCardIds]);
+
+          const handleJumpToAnchor = useCallback((anchorId) => {
+            if (!anchorId) return;
+            setCollapsedGroups(prev => {
+              if (!prev.has(anchorId)) return prev;
+              const next = new Set(prev);
+              next.delete(anchorId);
+              return next;
+            });
+            setActiveAnchorId(anchorId);
+            requestAnimationFrame(() => {
+              const el = document.getElementById(anchorId);
+              if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            });
+          }, []);
+
+          // Scrollspy & Back-to-top visibility
+          useEffect(() => {
+            let rafId = null;
+
+            const updateScrollState = () => {
+              rafId = null;
+              const y = window.scrollY || window.pageYOffset || 0;
+              setShowBackToTop(y > 420);
+
+              const cards = Array.from(document.querySelectorAll('.lecture-group[id]'));
+              if (cards.length === 0) {
+                setActiveAnchorId(prev => prev === '' ? prev : '');
+                return;
+              }
+
+              const atBottom = window.innerHeight + y >= document.documentElement.scrollHeight - 24;
+              let nextId = cards[0].id;
+              if (atBottom) {
+                nextId = cards[cards.length - 1].id;
+              } else {
+                const threshold = window.innerWidth >= 1024 ? 120 : 148;
+                for (let i = 0; i < cards.length; i++) {
+                  if (cards[i].getBoundingClientRect().top <= threshold) {
+                    nextId = cards[i].id;
+                  } else {
+                    break;
+                  }
+                }
+              }
+              setActiveAnchorId(prev => prev === nextId ? prev : nextId);
+            };
+
+            const onScrollOrResize = () => {
+              if (rafId !== null) return;
+              rafId = requestAnimationFrame(updateScrollState);
+            };
+
+            updateScrollState();
+            window.addEventListener('scroll', onScrollOrResize, { passive: true });
+            window.addEventListener('resize', onScrollOrResize, { passive: true });
+            return () => {
+              if (rafId !== null) cancelAnimationFrame(rafId);
+              window.removeEventListener('scroll', onScrollOrResize);
+              window.removeEventListener('resize', onScrollOrResize);
+            };
+          }, [viewMode, activeSubject, activePart, debouncedSearch, onlyBookmarked, statusFilter]);
+
+          // Keep active sidebar jump link visible inside sticky sidebar
+          useEffect(() => {
+            const sidebar = sidebarRef.current;
+            if (!sidebar || !activeAnchorId || window.innerWidth < 1024) return;
+            const activeLink = sidebar.querySelector('.sidebar-jump-link.active');
+            if (!activeLink) return;
+            const linkTop = activeLink.offsetTop;
+            const linkBottom = linkTop + activeLink.offsetHeight;
+            const viewTop = sidebar.scrollTop;
+            const viewBottom = viewTop + sidebar.clientHeight;
+            if (linkTop < viewTop + 12) {
+              sidebar.scrollTop = Math.max(0, linkTop - 16);
+            } else if (linkBottom > viewBottom - 12) {
+              sidebar.scrollTop = linkBottom - sidebar.clientHeight + 16;
+            }
+          }, [activeAnchorId]);
 
           const renderResourceButtons = (topic, realSubjectIdx, realSectionIdx) => {
             const hasG = isValidHttpUrl(topic.gdoc);
             const hasN = isValidHttpUrl(topic.nlm);
 
             return (
-              <div className="resource-buttons">
-                {hasG ? (
-                  <div className="resource-btn-group">
-                    <a href={topic.gdoc} target="_blank" rel="noopener noreferrer" className="resource-link gdoc" onClick={() => handleResourceClick('gdoc', topic.title, topic.id)}>
-                      <IconFileText size={13} /> Docs <IconExternalLink size={10} />
-                    </a>
-                    <button className="copy-btn gdoc" onClick={() => handleCopy(topic.gdoc, `${topic.id}-g`)} aria-label="Copy link">
-                      {copiedId === `${topic.id}-g` ? <IconCheck size={13} /> : <IconCopy size={13} />}
+              <div className="topic-actions">
+                <div className="action-slot gdoc-slot">
+                  {hasG ? (
+                    <div className="action-group gdoc">
+                      <a href={topic.gdoc} target="_blank" rel="noopener noreferrer" className="action-link gdoc" onClick={() => handleResourceClick('gdoc', topic.title, topic.id)}>
+                        <IconFileText size={12} /> <span>Docs</span>
+                      </a>
+                      <button
+                        type="button"
+                        className={`copy-btn ${copiedId === `${topic.id}-g` ? 'copied' : ''}`}
+                        onClick={() => handleCopy(topic.gdoc, `${topic.id}-g`)}
+                        aria-label="Copy Google Docs link"
+                        title="Copy link"
+                      >
+                        {copiedId === `${topic.id}-g` ? <IconCheck size={12} /> : <IconCopy size={12} />}
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      className="add-link-btn"
+                      onClick={() => {
+                        setNewUrlInput("");
+                        setLinkError("");
+                        setLinkModal({
+                          isOpen: true, topicId: topic.id, type: 'gdoc',
+                          subjectIdx: realSubjectIdx,
+                          sectionIdx: realSectionIdx
+                        });
+                      }}
+                    >
+                      <IconPlus size={12} /> Add Docs
                     </button>
-                  </div>
-                ) : (
-                  <button className="add-link-btn gdoc" onClick={() => {
-                    setNewUrlInput("");
-                    setLinkError("");
-                    setLinkModal({
-                      isOpen: true, topicId: topic.id, type: 'gdoc',
-                      subjectIdx: realSubjectIdx,
-                      sectionIdx: realSectionIdx
-                    });
-                  }}><IconPlus size={13} /> Add Docs</button>
-                )}
+                  )}
+                </div>
 
-                {hasN ? (
-                  <div className="resource-btn-group">
-                    <a href={topic.nlm} target="_blank" rel="noopener noreferrer" className="resource-link nlm" onClick={() => handleResourceClick('notebook_lm', topic.title, topic.id)}>
-                      <IconBookOpen size={13} /> NotebookLM <IconExternalLink size={10} />
-                    </a>
-                    <button className="copy-btn nlm" onClick={() => handleCopy(topic.nlm, `${topic.id}-n`)} aria-label="Copy link">
-                      {copiedId === `${topic.id}-n` ? <IconCheck size={13} /> : <IconCopy size={13} />}
-                    </button>
+                { (hasN || topic.nlm !== undefined) && (
+                  <div className="action-slot nlm-slot">
+                    {hasN ? (
+                      <div className="action-group nlm">
+                        <a href={topic.nlm} target="_blank" rel="noopener noreferrer" className="action-link nlm" onClick={() => handleResourceClick('notebook_lm', topic.title, topic.id)}>
+                          <IconBookOpen size={12} /> <span>NotebookLM</span>
+                        </a>
+                        <button
+                          type="button"
+                          className={`copy-btn ${copiedId === `${topic.id}-n` ? 'copied' : ''}`}
+                          onClick={() => handleCopy(topic.nlm, `${topic.id}-n`)}
+                          aria-label="Copy NotebookLM link"
+                          title="Copy link"
+                        >
+                          {copiedId === `${topic.id}-n` ? <IconCheck size={12} /> : <IconCopy size={12} />}
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        className="add-link-btn"
+                        onClick={() => {
+                          setNewUrlInput("");
+                          setLinkError("");
+                          setLinkModal({
+                            isOpen: true, topicId: topic.id, type: 'nlm',
+                            subjectIdx: realSubjectIdx,
+                            sectionIdx: realSectionIdx
+                          });
+                        }}
+                      >
+                        <IconPlus size={12} /> Add Notebook
+                      </button>
+                    )}
                   </div>
-                ) : (
-                  topic.nlm !== undefined && (
-                    <button className="add-link-btn nlm" onClick={() => {
-                      setNewUrlInput("");
-                      setLinkError("");
-                      setLinkModal({
-                        isOpen: true, topicId: topic.id, type: 'nlm',
-                        subjectIdx: realSubjectIdx,
-                        sectionIdx: realSectionIdx
-                      });
-                    }}><IconPlus size={13} /> Add Notebook</button>
-                  )
                 )}
               </div>
+            );
+          };
+
+          const renderJumpSelect = (className) => {
+            if (visibleCardIds.length === 0) return null;
+            const placeholderLabel = viewMode === 'systems'
+              ? `Jump (${visibleCardIds.length} ${visibleCardIds.length === 1 ? 'block' : 'blocks'})`
+              : `Jump (${visibleCardIds.length} ${visibleCardIds.length === 1 ? 'lecturer' : 'lecturers'})`;
+
+            return (
+              <select
+                className={`jump-select ${className}`}
+                value=""
+                onChange={e => handleJumpToAnchor(e.target.value)}
+                aria-label={viewMode === 'systems' ? 'Jump to block' : 'Jump to lecturer'}
+              >
+                <option value="" disabled>{placeholderLabel}</option>
+                {viewMode === 'subjects' ? (
+                  filteredData.map(subj => {
+                    const opts = subj.sections.map(sec => {
+                      const anchorId = makeSectionAnchor(subj.subject, sec.instructor);
+                      return (
+                        <option key={anchorId} value={anchorId}>
+                          {sec.instructor} ({sec.topics.length})
+                        </option>
+                      );
+                    });
+                    return activeSubject === "All" ? (
+                      <optgroup key={subj.subject} label={subj.subject}>{opts}</optgroup>
+                    ) : opts;
+                  })
+                ) : (
+                  filteredParts.map(part => {
+                    const opts = part.blocks.map(block => (
+                      <option key={block.id} value={block.id}>
+                        {block.number != null ? `${String(block.number).padStart(2, '0')} · ` : ''}{block.title}
+                      </option>
+                    ));
+                    return activePart === "All" ? (
+                      <optgroup key={part.id} label={part.shortTitle}>{opts}</optgroup>
+                    ) : opts;
+                  })
+                )}
+              </select>
             );
           };
 
           const isEmptyResult = viewMode === 'systems' ? filteredParts.length === 0 : filteredData.length === 0;
 
           return (
-            <div className="app-container">
-              {/* ─── HEADER ─── */}
-              <header className="header">
-                <div className="header-top">
-                  <div className="brand">
-                    <h1 className="brand-title" onClick={handleLogoClick} style={{ cursor: 'pointer', userSelect: 'none' }}>MedVault</h1>
-                    <div className="brand-subtitle">
-                      <span className="brand-tagline">Pathology, Pharmacology, Haematology & Microbiology</span>
-                      <span className="stat-badge">
-                        <span className="stat-dot" aria-hidden="true"></span>
-                        {viewMode === 'systems' ? `${totalSystemBlocks} Blocks · ${totalSystemTopics} Topics` : `${totalTopics} Topics`}
-                      </span>
-                    </div>
-                    <div className="header-actions">
-
-                      <button id="request-update-btn" className="icon-btn request-btn" onClick={() => setIsRequestOpen(true)}>
-                        <IconMessageCircle size={14} /> Request Update
-                      </button>
-                      <button id="changelog-btn" className="icon-btn" onClick={() => setIsChangelogOpen(true)}>
-                        <IconHistory size={14} /> Changelog
+            <div className="app-shell">
+              {/* ─── STICKY TOP BAR ─── */}
+              <header className="topbar">
+                <div className="topbar-inner">
+                  <div className="topbar-left">
+                    <h1 className="brand-title" onClick={handleLogoClick}>MedVault</h1>
+                    <div className="view-toggle" role="tablist" aria-label="View mode">
+                      <button
+                        id="view-subjects"
+                        type="button"
+                        role="tab"
+                        aria-selected={viewMode === 'subjects'}
+                        className={`view-toggle-btn ${viewMode === 'subjects' ? 'active' : ''}`}
+                        onClick={() => handleViewModeChange('subjects')}
+                      >
+                        <IconBookOpen size={13} />
+                        <span>By Subject</span>
                       </button>
                       <button
-                        id="theme-toggle"
-                        className="icon-btn theme-toggle"
-                        onClick={toggleTheme}
-                        title={`Switch to ${theme === 'light' ? 'dark' : 'light'} mode`}
-                        aria-label={`Switch to ${theme === 'light' ? 'dark' : 'light'} mode`}
+                        id="view-systems"
+                        type="button"
+                        role="tab"
+                        aria-selected={viewMode === 'systems'}
+                        className={`view-toggle-btn ${viewMode === 'systems' ? 'active' : ''}`}
+                        onClick={() => handleViewModeChange('systems')}
                       >
-                        {theme === 'light' ? <IconMoon size={17} /> : <IconSun size={17} />}
+                        <IconLayers size={13} />
+                        <span>By System</span>
                       </button>
                     </div>
                   </div>
 
-                  <div className="search-area">
+                  <div className="topbar-search">
                     <div className="search-container">
-                      <IconSearch size={16} className="search-icon" />
+                      <IconSearch size={15} className="search-icon" />
                       <input
                         id="search-input"
                         ref={searchRef}
                         type="text"
-                        placeholder={viewMode === 'systems' ? "Search lectures or blocks…" : "Search lectures…"}
+                        placeholder={viewMode === 'systems' ? "Search lectures, blocks, or lecturers…" : "Search lectures or lecturers…"}
                         className="search-input"
                         value={searchTerm}
                         onChange={e => setSearchTerm(e.target.value)}
                         autoComplete="off"
                       />
-                      <span className="search-shortcut" aria-hidden="true">⌘K</span>
+                      {searchTerm && (
+                        <button
+                          type="button"
+                          className="search-clear"
+                          onClick={() => { setSearchTerm(""); searchRef.current?.focus(); }}
+                          aria-label="Clear search"
+                        >
+                          <IconX size={13} />
+                        </button>
+                      )}
                     </div>
+                  </div>
+
+                  <div className="topbar-actions">
+                    <button id="request-update-btn" type="button" className="text-btn" onClick={() => setIsRequestOpen(true)}>
+                      Request
+                    </button>
+                    <button id="changelog-btn" type="button" className="text-btn" onClick={() => setIsChangelogOpen(true)}>
+                      Changelog
+                    </button>
+                    <button
+                      id="theme-toggle"
+                      type="button"
+                      className="icon-toggle"
+                      onClick={toggleTheme}
+                      title={`Switch to ${theme === 'light' ? 'dark' : 'light'} mode`}
+                      aria-label={`Switch to ${theme === 'light' ? 'dark' : 'light'} mode`}
+                    >
+                      {theme === 'light' ? <IconMoon size={16} /> : <IconSun size={16} />}
+                    </button>
                   </div>
                 </div>
               </header>
 
-              {/* ─── PERSISTENT NAVIGATION BAR ─── */}
-              <div ref={navSentinelRef} className="sticky-sentinel" aria-hidden="true"></div>
-              <div className={`sticky-nav ${isNavStuck ? 'is-stuck' : ''}`}>
-                <div className="sticky-nav-inner">
+              {/* ─── MOBILE / TABLET STICKY NAV (< 1024px) ─── */}
+              <div className="mobile-sticky-bar">
+                <div className="mobile-sticky-top">
                   <div className="view-toggle" role="tablist" aria-label="View mode">
                     <button
-                      id="view-subjects"
+                      id="mobile-view-subjects"
                       type="button"
                       role="tab"
                       aria-selected={viewMode === 'subjects'}
                       className={`view-toggle-btn ${viewMode === 'subjects' ? 'active' : ''}`}
                       onClick={() => handleViewModeChange('subjects')}
                     >
-                      {viewMode === 'subjects' && (
-                        <motion.span
-                          layoutId="view-toggle-indicator"
-                          className="view-toggle-indicator"
-                          transition={{ type: "spring", stiffness: 450, damping: 34 }}
-                        />
-                      )}
-                      <IconBookOpen size={14} />
-                      By Subject
+                      <IconBookOpen size={13} />
+                      <span>By Subject</span>
                     </button>
                     <button
-                      id="view-systems"
+                      id="mobile-view-systems"
                       type="button"
                       role="tab"
                       aria-selected={viewMode === 'systems'}
                       className={`view-toggle-btn ${viewMode === 'systems' ? 'active' : ''}`}
                       onClick={() => handleViewModeChange('systems')}
                     >
-                      {viewMode === 'systems' && (
-                        <motion.span
-                          layoutId="view-toggle-indicator"
-                          className="view-toggle-indicator"
-                          transition={{ type: "spring", stiffness: 450, damping: 34 }}
-                        />
-                      )}
-                      <IconLayers size={14} />
-                      By System
+                      <IconLayers size={13} />
+                      <span>By System</span>
                     </button>
                   </div>
-
-                  <span className="sticky-nav-divider" aria-hidden="true"></span>
-
-                  {viewMode === 'subjects' ? (
-                    <nav className="filters" aria-label="Filter by subject">
-                      <button
-                        id="filter-all"
-                        className={`filter-pill ${activeSubject === "All" ? "active active-all" : ""}`}
-                        onClick={() => handleSelectSubject("All")}
-                      >All Subjects</button>
-                      {data.map(subj => {
-                        const m = getSubjectMeta(subj.subject);
-                        const on = activeSubject === subj.subject;
-                        return (
-                          <button
-                            key={subj.subject}
-                            id={`filter-${m.key}`}
-                            className={`filter-pill ${on ? `active active-${m.key}` : ""}`}
-                            onClick={() => handleSelectSubject(subj.subject)}
-                          >
-                            <span className="pill-dot" style={{ background: on ? 'currentColor' : `var(--accent-${m.key})` }} aria-hidden="true"></span>
-                            {subj.subject}
-                          </button>
-                        );
-                      })}
-                    </nav>
-                  ) : (
-                    <nav className="filters" aria-label="Filter by curriculum part">
-                      <button
-                        id="filter-parts-all"
-                        className={`filter-pill ${activePart === "All" ? "active active-all" : ""}`}
-                        onClick={() => handleSelectPart("All")}
-                      >All Parts</button>
-                      {hydratedParts.map(part => {
-                        const on = activePart === part.id;
-                        return (
-                          <button
-                            key={part.id}
-                            id={`filter-${part.id}`}
-                            className={`filter-pill ${on ? `active active-${part.accentKey}` : ""}`}
-                            onClick={() => handleSelectPart(part.id)}
-                          >
-                            <span className="pill-dot" style={{ background: on ? 'currentColor' : `var(--accent-${part.accentKey})` }} aria-hidden="true"></span>
-                            {part.shortTitle}
-                          </button>
-                        );
-                      })}
-                    </nav>
-                  )}
+                  {renderJumpSelect("mobile-jump-select")}
                 </div>
+
+                <nav className="mobile-nav" aria-label={viewMode === 'subjects' ? 'Filter by subject' : 'Filter by curriculum part'}>
+                  <div className="mobile-nav-inner">
+                    {viewMode === 'subjects' ? (
+                      <>
+                        <button
+                          type="button"
+                          className={`mobile-tab ${activeSubject === "All" ? "active" : ""}`}
+                          onClick={() => handleSelectSubject("All")}
+                        >
+                          All <span className="mobile-tab-count">{subjectTotals.all}</span>
+                        </button>
+                        {data.map(subj => {
+                          const m = getSubjectMeta(subj.subject);
+                          const on = activeSubject === subj.subject;
+                          return (
+                            <button
+                              key={subj.subject}
+                              type="button"
+                              className={`mobile-tab ${on ? "active" : ""}`}
+                              onClick={() => handleSelectSubject(subj.subject)}
+                            >
+                              <span className={`subj-dot ${m.key}`} aria-hidden="true"></span>
+                              {m.short}
+                            </button>
+                          );
+                        })}
+                      </>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          className={`mobile-tab ${activePart === "All" ? "active" : ""}`}
+                          onClick={() => handleSelectPart("All")}
+                        >
+                          All Parts <span className="mobile-tab-count">{totalPartsTopics}</span>
+                        </button>
+                        {hydratedParts.map(part => {
+                          const on = activePart === part.id;
+                          return (
+                            <button
+                              key={part.id}
+                              type="button"
+                              className={`mobile-tab ${on ? "active" : ""}`}
+                              onClick={() => handleSelectPart(part.id)}
+                            >
+                              <span className={`subj-dot ${part.accentKey}`} aria-hidden="true"></span>
+                              {part.shortTitle}
+                            </button>
+                          );
+                        })}
+                      </>
+                    )}
+                  </div>
+                </nav>
               </div>
 
-              {/* ─── CONTENT ─── */}
-              <main className="content-area">
-                <AnimatePresence mode="popLayout">
-                  {isEmptyResult ? (
-                    <motion.div
-                      key="empty"
-                      initial={{ opacity: 0, scale: 0.96 }}
-                      animate={{ opacity: 1, scale: 1 }}
-                      exit={{ opacity: 0 }}
-                      className="empty-state glass glass-glow"
-                    >
-                      <div className="glass-bg" aria-hidden="true"></div>
-                      <div className="empty-state-icon"><IconSearch size={48} /></div>
-                      <h3>No topics found</h3>
-                      <p>Try adjusting your search or filters.</p>
-                    </motion.div>
-                  ) : viewMode === 'subjects' ? (
-                    filteredData.map(subject => {
-                      const meta = getSubjectMeta(subject.subject);
-                      const SubjectIcon = meta.icon;
-                      return (
-                        <motion.section
-                          key={subject.subject}
-                          layout
-                          initial={{ opacity: 0, y: 30 }}
-                          whileInView={{ opacity: 1, y: 0 }}
-                          viewport={{ once: true, margin: "-50px" }}
-                          exit={{ opacity: 0, scale: 0.97 }}
-                          transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
-                          className="subject-section"
+              {/* ─── TWO-PANE WORKSPACE ─── */}
+              <div className="workspace">
+                <aside ref={sidebarRef} className="sidebar" aria-label="Archive navigation">
+                  {viewMode === 'subjects' ? (
+                    <>
+                      <div className="sidebar-section">
+                        <div className="sidebar-label">Departments</div>
+                        <ul className="sidebar-list">
+                          <li>
+                            <button
+                              id="filter-all"
+                              type="button"
+                              className={`sidebar-item ${activeSubject === "All" ? "active" : ""}`}
+                              onClick={() => handleSelectSubject("All")}
+                            >
+                              <span className="sidebar-item-label">All Subjects</span>
+                              <span className="sidebar-count">{subjectTotals.all}</span>
+                            </button>
+                          </li>
+                          {data.map(subj => {
+                            const m = getSubjectMeta(subj.subject);
+                            const on = activeSubject === subj.subject;
+                            return (
+                              <li key={subj.subject}>
+                                <button
+                                  id={`filter-${m.key}`}
+                                  type="button"
+                                  className={`sidebar-item ${on ? "active" : ""}`}
+                                  onClick={() => handleSelectSubject(subj.subject)}
+                                >
+                                  <span className="sidebar-item-main">
+                                    <span className={`subj-dot ${m.key}`} aria-hidden="true"></span>
+                                    <span className="sidebar-item-label">{subj.subject}</span>
+                                  </span>
+                                  <span className="sidebar-count">{subjectTotals.bySubject[subj.subject] || 0}</span>
+                                </button>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      </div>
+
+                      {filteredData.length > 0 && (() => {
+                        const totalLecturers = filteredData.reduce((acc, subj) => acc + subj.sections.length, 0);
+                        return (
+                          <div className="sidebar-section sidebar-jump-section">
+                            <div className="sidebar-label">Lecturers ({totalLecturers})</div>
+                            <ul className="sidebar-jump-list">
+                              {filteredData.map(subj => (
+                                <React.Fragment key={subj.subject}>
+                                  {activeSubject === "All" && (
+                                    <li className="sidebar-jump-group">{subj.subject}</li>
+                                  )}
+                                   {subj.sections.map(sec => {
+                                     const anchorId = makeSectionAnchor(subj.subject, sec.instructor);
+                                     const isActiveJump = activeAnchorId === anchorId;
+                                     return (
+                                       <li key={anchorId}>
+                                         <a
+                                           href={`#${anchorId}`}
+                                           className={`sidebar-jump-link ${isActiveJump ? 'active' : ''}`}
+                                           aria-current={isActiveJump ? 'location' : undefined}
+                                           onClick={e => { e.preventDefault(); handleJumpToAnchor(anchorId); }}
+                                         >
+                                           <span className="jump-title">{sec.instructor}</span>
+                                           <span className="sidebar-count">{sec.topics.length}</span>
+                                         </a>
+                                       </li>
+                                     );
+                                   })}
+                                </React.Fragment>
+                              ))}
+                            </ul>
+                          </div>
+                        );
+                      })()}
+                    </>
+                  ) : (
+                    <>
+                      <div className="sidebar-section">
+                        <div className="sidebar-label">Curriculum</div>
+                        <ul className="sidebar-list">
+                          <li>
+                            <button
+                              id="filter-parts-all"
+                              type="button"
+                              className={`sidebar-item ${activePart === "All" ? "active" : ""}`}
+                              onClick={() => handleSelectPart("All")}
+                            >
+                              <span className="sidebar-item-label">All Parts</span>
+                              <span className="sidebar-count">{totalPartsTopics}</span>
+                            </button>
+                          </li>
+                          {hydratedParts.map(part => {
+                            const on = activePart === part.id;
+                            return (
+                              <li key={part.id}>
+                                <button
+                                  id={`filter-${part.id}`}
+                                  type="button"
+                                  className={`sidebar-item ${on ? "active" : ""}`}
+                                  onClick={() => handleSelectPart(part.id)}
+                                >
+                                  <span className="sidebar-item-main">
+                                    <span className={`subj-dot ${part.accentKey}`} aria-hidden="true"></span>
+                                    <span className="sidebar-item-label">{part.shortTitle}</span>
+                                  </span>
+                                  <span className="sidebar-count">{part.totalCount}</span>
+                                </button>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      </div>
+
+                      {filteredParts.length > 0 && (
+                        <div className="sidebar-section sidebar-jump-section">
+                          <div className="sidebar-label">Blocks ({totalSystemBlocks})</div>
+                          <ul className="sidebar-jump-list">
+                            {filteredParts.flatMap(part => part.blocks).map(block => {
+                              const isActiveJump = activeAnchorId === block.id;
+                              return (
+                                <li key={block.id}>
+                                  <a
+                                    href={`#${block.id}`}
+                                    className={`sidebar-jump-link ${isActiveJump ? 'active' : ''}`}
+                                    aria-current={isActiveJump ? 'location' : undefined}
+                                    onClick={e => { e.preventDefault(); handleJumpToAnchor(block.id); }}
+                                  >
+                                    {block.number != null && (
+                                      <span className="jump-num">{String(block.number).padStart(2, '0')}</span>
+                                    )}
+                                    <span className="jump-title">{block.title}</span>
+                                  </a>
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        </div>
+                      )}
+                    </>
+                  )}
+                </aside>
+
+                <main className="main-column">
+                  <div className="archive-bar">
+                    <div className="archive-bar-left">
+                      <span className="archive-summary">
+                        {viewMode === 'systems'
+                          ? `${totalSystemBlocks} ${totalSystemBlocks === 1 ? 'Block' : 'Blocks'} · ${totalSystemTopics} Topics`
+                          : `${totalTopics} Topics`}
+                      </span>
+                      {renderJumpSelect("tablet-jump-select")}
+                    </div>
+                    <div className="archive-controls" role="group" aria-label="Lecture filters and view options">
+                      <button
+                        type="button"
+                        className={`filter-chip pin-chip ${onlyBookmarked ? 'active' : ''}`}
+                        aria-pressed={onlyBookmarked}
+                        onClick={handleToggleOnlyBookmarked}
+                      >
+                        <IconBookmark size={12} filled={onlyBookmarked} />
+                        <span>Pinned</span>
+                        {bookmarkedIds.size > 0 && <span className="filter-chip-count">{bookmarkedIds.size}</span>}
+                      </button>
+                      <button
+                        type="button"
+                        className={`filter-chip ${statusFilter === 'partial' ? 'active' : ''}`}
+                        aria-pressed={statusFilter === 'partial'}
+                        onClick={() => handleToggleStatusFilter('partial')}
+                      >
+                        <span className="status-dot partial" aria-hidden="true"></span>
+                        <span>Partial</span>
+                        <span className="filter-chip-count">{activeStatusCounts.partialCount}</span>
+                      </button>
+                      <button
+                        type="button"
+                        className={`filter-chip ${statusFilter === 'none' ? 'active' : ''}`}
+                        aria-pressed={statusFilter === 'none'}
+                        onClick={() => handleToggleStatusFilter('none')}
+                      >
+                        <span className="status-dot none" aria-hidden="true"></span>
+                        <span>No links</span>
+                        <span className="filter-chip-count">{activeStatusCounts.noneCount}</span>
+                      </button>
+                      {!isSearching && visibleCardIds.length > 1 && (
+                        <button
+                          type="button"
+                          className="collapse-all-btn"
+                          onClick={handleToggleCollapseAll}
                         >
-                          <div className="subject-header">
-                            <div className={`subject-icon-wrap ${meta.key}`}>
-                              <SubjectIcon size={22} />
-                            </div>
-                            <h2 className="subject-title">{subject.subject}</h2>
+                          {allVisibleCollapsed ? 'Expand all' : 'Collapse all'}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {isEmptyResult ? (
+                    <div className="empty-state">
+                      <div className="empty-state-icon">
+                        {onlyBookmarked && bookmarkedIds.size === 0 ? <IconBookmark size={30} /> : <IconSearch size={32} />}
+                      </div>
+                      <h3>{onlyBookmarked && bookmarkedIds.size === 0 ? 'No pinned lectures yet' : 'No lectures match'}</h3>
+                      <p>
+                        {onlyBookmarked && bookmarkedIds.size === 0
+                          ? 'Tap the bookmark icon on any lecture to pin it for exam review.'
+                          : 'Try clearing your search or adjusting your active filters.'}
+                      </p>
+                      {(isSearching || onlyBookmarked || statusFilter !== 'all') && (
+                        <button type="button" className="btn btn-ghost empty-reset-btn" onClick={handleResetFilters}>
+                          Reset filters
+                        </button>
+                      )}
+                    </div>
+                  ) : viewMode === 'subjects' ? (
+                    filteredData.map(subject => (
+                        <section key={subject.subject} className="group-section">
+                          <div className="section-heading-row">
+                            <h2 className="section-heading">{subject.subject}</h2>
+                            <span className="section-count">{subject.totalCount} lectures</span>
                           </div>
 
-                          <div className="cards-grid">
-                            <AnimatePresence>
-                              {subject.sections.map((section, secIdx) => {
-                                const realSubjectIdx = data.findIndex(d => d.subject === subject.subject);
-                                const realSectionIdx = realSubjectIdx > -1 ? data[realSubjectIdx].sections.findIndex(s => s.instructor === section.instructor) : -1;
-                                const animProps = ANIM_FULL_SEC;
+                          <div className="group-stack">
+                            {subject.sections.map(section => {
+                              const realSubjectIdx = data.findIndex(d => d.subject === subject.subject);
+                              const realSectionIdx = realSubjectIdx > -1 ? data[realSubjectIdx].sections.findIndex(s => s.instructor === section.instructor) : -1;
+                              const cardId = makeSectionAnchor(subject.subject, section.instructor);
+                              const isCollapsed = !isSearching && collapsedGroups.has(cardId);
 
-                                return (
-                                  <motion.div
-                                    key={section.instructor}
-                                    layout
-                                    {...animProps}
-                                    exit={ANIM_EXIT}
-                                    transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1], delay: Math.min(secIdx, 5) * 0.05 }}
-                                    className="instructor-card glass glass-glow"
+                              return (
+                                <div key={section.instructor} id={cardId} className="lecture-group">
+                                  <button
+                                    type="button"
+                                    className={`group-card-header ${isCollapsed ? 'collapsed' : ''}`}
+                                    aria-expanded={!isCollapsed}
+                                    onClick={() => toggleGroupCollapsed(cardId)}
                                   >
-                                  <div className="glass-bg" aria-hidden="true"></div>
-                                  <div className="card-header">
-                                    <h3 className="card-instructor">{section.instructor}</h3>
-                                    <span className="card-count">{section.topics.length}</span>
-                                  </div>
+                                    <h3 className="group-card-title">{section.instructor}</h3>
+                                    <span className="group-card-right">
+                                      <span className="group-card-count">{section.topics.length}</span>
+                                      <IconChevronDown size={14} className="group-chevron" />
+                                    </span>
+                                  </button>
 
-                                  <div className="topic-list">
-                                    <AnimatePresence>
+                                  {!isCollapsed && (
+                                    <div className="topic-rows">
                                       {section.topics.map(topic => {
                                         const hasG = isValidHttpUrl(topic.gdoc);
                                         const hasN = isValidHttpUrl(topic.nlm);
-                                        const dot = hasG && hasN ? 'full' : (hasG || hasN ? 'partial' : 'none');
+                                        const isIncomplete = !(hasG && hasN);
+                                        const dot = (hasG || hasN) ? 'partial' : 'none';
+                                        const dotLabel = hasG ? 'Missing NotebookLM' : hasN ? 'Missing Docs' : 'No links yet';
+                                        const isPinned = bookmarkedIds.has(topic.id);
 
                                         return (
-                                          <motion.div
-                                            key={topic.id}
-                                            layout
-                                            {...ANIM_TOPIC}
-                                            className="topic-item"
-                                          >
-                                            <div className="topic-title">
-                                              <span className={`status-dot ${dot}`} title={hasG && hasN ? 'All resources' : hasG || hasN ? 'Partial' : 'No resources'} aria-hidden="true"></span>
-                                              <span>{topic.title}</span>
+                                          <div key={topic.id} className="topic-row topic-item">
+                                            <div className="topic-main">
+                                              <button
+                                                type="button"
+                                                className={`bookmark-btn ${isPinned ? 'pinned' : ''}`}
+                                                onClick={() => toggleBookmark(topic.id)}
+                                                aria-label={isPinned ? `Unpin ${topic.title}` : `Pin ${topic.title} for review`}
+                                                aria-pressed={isPinned}
+                                                title={isPinned ? 'Pinned for review' : 'Pin for review'}
+                                              >
+                                                <IconBookmark size={13} filled={isPinned} />
+                                              </button>
+                                              {isIncomplete && (
+                                                <span className={`status-dot ${dot}`} title={dotLabel} aria-label={dotLabel}></span>
+                                              )}
+                                              <span className="topic-name">{topic.title}</span>
                                             </div>
                                             {renderResourceButtons(topic, realSubjectIdx, realSectionIdx)}
-                                          </motion.div>
+                                          </div>
                                         );
                                       })}
-                                    </AnimatePresence>
-                                  </div>
-                                </motion.div>
+                                    </div>
+                                  )}
+                                </div>
                               );
                             })}
-                          </AnimatePresence>
                           </div>
-                        </motion.section>
-                      );
-                    })
+                        </section>
+                    ))
                   ) : (
-                    filteredParts.map(part => {
-                      const PartIcon = PART_ICON_MAP[part.iconKey] || IconBookOpen;
-                      return (
-                        <motion.section
-                          key={part.id}
-                          layout
-                          initial={{ opacity: 0, y: 30 }}
-                          whileInView={{ opacity: 1, y: 0 }}
-                          viewport={{ once: true, margin: "-50px" }}
-                          exit={{ opacity: 0, scale: 0.97 }}
-                          transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
-                          className="subject-section"
-                        >
-                          <div className="subject-header">
-                            <div className={`subject-icon-wrap ${part.accentKey}`}>
-                              <PartIcon size={22} />
-                            </div>
-                            <h2 className="subject-title">{part.title}</h2>
-                          </div>
+                    filteredParts.map(part => (
+                      <section key={part.id} className="group-section">
+                        <div className="section-heading-row">
+                          <h2 className="section-heading">{part.title}</h2>
+                          <span className="section-count">{part.visibleCount} lectures</span>
+                        </div>
 
-                          <div className="cards-grid">
-                            <AnimatePresence>
-                              {part.blocks.map((block, blockIdx) => (
-                                <motion.div
-                                  key={block.id}
-                                  layout
-                                  {...ANIM_FULL_SEC}
-                                  exit={ANIM_EXIT}
-                                  transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1], delay: Math.min(blockIdx, 5) * 0.04 }}
-                                  className="instructor-card glass glass-glow"
+                        <div className="group-stack">
+                          {part.blocks.map(block => {
+                            const isCollapsed = !isSearching && collapsedGroups.has(block.id);
+                            return (
+                              <div key={block.id} id={block.id} className="lecture-group">
+                                <button
+                                  type="button"
+                                  className={`group-card-header ${isCollapsed ? 'collapsed' : ''}`}
+                                  aria-expanded={!isCollapsed}
+                                  onClick={() => toggleGroupCollapsed(block.id)}
                                 >
-                                  <div className="glass-bg" aria-hidden="true"></div>
-                                  <div className="card-header">
-                                    <div className="card-header-main">
-                                      {block.number != null && (
-                                        <span className="block-badge">Block {block.number}</span>
-                                      )}
-                                      <h3 className="card-instructor">{block.title}</h3>
-                                    </div>
-                                    <span className="card-count">{block.items.length}</span>
+                                  <div className="group-card-main">
+                                    {block.number != null && (
+                                      <span className="block-num">{String(block.number).padStart(2, '0')}</span>
+                                    )}
+                                    <h3 className="group-card-title">{block.title}</h3>
                                   </div>
+                                  <span className="group-card-right">
+                                    <span className="group-card-count">{block.items.length}</span>
+                                    <IconChevronDown size={14} className="group-chevron" />
+                                  </span>
+                                </button>
 
-                                  <div className="topic-list">
-                                    <AnimatePresence>
-                                      {block.items.map(item => {
-                                        const { topic, subjectKey, subjectShort, instructor, subjectIdx, sectionIdx } = item;
-                                        const hasG = isValidHttpUrl(topic.gdoc);
-                                        const hasN = isValidHttpUrl(topic.nlm);
-                                        const dot = hasG && hasN ? 'full' : (hasG || hasN ? 'partial' : 'none');
+                                {!isCollapsed && (
+                                  <div className="topic-rows">
+                                    {block.items.map(item => {
+                                      const { topic, subjectKey, subjectShort, instructor, subjectIdx, sectionIdx } = item;
+                                      const hasG = isValidHttpUrl(topic.gdoc);
+                                      const hasN = isValidHttpUrl(topic.nlm);
+                                      const isIncomplete = !(hasG && hasN);
+                                      const dot = (hasG || hasN) ? 'partial' : 'none';
+                                      const dotLabel = hasG ? 'Missing NotebookLM' : hasN ? 'Missing Docs' : 'No links yet';
+                                      const isPinned = bookmarkedIds.has(topic.id);
 
-                                        return (
-                                          <motion.div
-                                            key={topic.id}
-                                            layout
-                                            {...ANIM_TOPIC}
-                                            className="topic-item"
-                                          >
-                                            <div className="topic-title">
-                                              <span className={`status-dot ${dot}`} title={hasG && hasN ? 'All resources' : hasG || hasN ? 'Partial' : 'No resources'} aria-hidden="true"></span>
-                                              <span>{topic.title}</span>
+                                      return (
+                                        <div key={topic.id} className="topic-row topic-item">
+                                          <div className="topic-main">
+                                            <button
+                                              type="button"
+                                              className={`bookmark-btn ${isPinned ? 'pinned' : ''}`}
+                                              onClick={() => toggleBookmark(topic.id)}
+                                              aria-label={isPinned ? `Unpin ${topic.title}` : `Pin ${topic.title} for review`}
+                                              aria-pressed={isPinned}
+                                              title={isPinned ? 'Pinned for review' : 'Pin for review'}
+                                            >
+                                              <IconBookmark size={13} filled={isPinned} />
+                                            </button>
+                                            {isIncomplete && (
+                                              <span className={`status-dot ${dot}`} title={dotLabel} aria-label={dotLabel}></span>
+                                            )}
+                                            <div className="topic-text">
+                                              <span className="topic-name">{topic.title}</span>
+                                              <span className="topic-submeta">
+                                                <span className={`subject-chip ${subjectKey}`}>{subjectShort}</span>
+                                                <span className="meta-sep" aria-hidden="true">·</span>
+                                                <span className="topic-instructor">{instructor}</span>
+                                              </span>
                                             </div>
-                                            <div className="topic-meta">
-                                              <span className={`subject-tag ${subjectKey}`}>{subjectShort}</span>
-                                              <span className="topic-instructor">{instructor}</span>
-                                            </div>
-                                            {renderResourceButtons(topic, subjectIdx, sectionIdx)}
-                                          </motion.div>
-                                        );
-                                      })}
-                                    </AnimatePresence>
+                                          </div>
+                                          {renderResourceButtons(topic, subjectIdx, sectionIdx)}
+                                        </div>
+                                      );
+                                    })}
                                   </div>
-                                </motion.div>
-                              ))}
-                            </AnimatePresence>
-                          </div>
-                        </motion.section>
-                      );
-                    })
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </section>
+                    ))
                   )}
-                </AnimatePresence>
-              </main>
+
+                  <footer className="footer">
+                    <p className="footer-text">
+                      MedVault · Pathology, Pharmacology, Haematology & Microbiology ·{' '}
+                      <a href="https://github.com/veeohdi/lectures" target="_blank" rel="noopener noreferrer" className="footer-link">GitHub</a>
+                    </p>
+                  </footer>
+                </main>
+              </div>
 
               {/* ─── LINK MODAL ─── */}
               <AnimatePresence>
@@ -1214,30 +1717,31 @@
                       role="dialog"
                       aria-modal="true"
                       aria-labelledby="link-modal-title"
-                      initial={{ scale: 0.94, y: 12 }}
+                      initial={{ scale: 0.97, y: 8 }}
                       animate={{ scale: 1, y: 0 }}
-                      exit={{ scale: 0.94, y: 12 }}
-                      transition={{ type: "spring", damping: 28, stiffness: 380 }}
+                      exit={{ scale: 0.97, y: 8 }}
+                      transition={{ duration: 0.16 }}
                       className="modal-panel"
                     >
-                      <div className="glass-bg" aria-hidden="true"></div>
-                      <form className="modal-body" onSubmit={e => { e.preventDefault(); handleSaveLink(); }} noValidate>
-                        <h3 id="link-modal-title" className="link-modal-title">Add {linkModal.type === 'gdoc' ? 'Google Docs' : 'NotebookLM'} Link</h3>
-                        <p className="link-modal-desc">Paste the document URL below to link it to this topic (saved locally in this browser).</p>
+                      <div className="modal-header">
+                        <h3 id="link-modal-title" className="modal-title">Add {linkModal.type === 'gdoc' ? 'Google Docs' : 'NotebookLM'} link</h3>
+                        <button type="button" className="modal-close" onClick={closeLinkModal} aria-label="Close"><IconX size={15} /></button>
+                      </div>
+                      <form className="modal-body modal-stack" onSubmit={e => { e.preventDefault(); handleSaveLink(); }} noValidate>
+                        <p className="modal-desc">Paste the URL below to attach it to this lecture (saved locally in this browser).</p>
                         <input
                           autoFocus
                           type="url"
                           value={newUrlInput}
                           onChange={e => { setNewUrlInput(e.target.value); if (linkError) setLinkError(''); }}
-                          className="link-input"
-                          style={linkError ? { marginBottom: '8px' } : undefined}
+                          className="field-input"
                           placeholder="https://…"
                           id="link-url-input"
                         />
-                        {linkError && <p className="form-error" style={{ marginBottom: '14px' }} role="alert">{linkError}</p>}
+                        {linkError && <p className="form-error" role="alert">{linkError}</p>}
                         <div className="modal-actions">
                           <button type="button" className="btn btn-ghost" onClick={closeLinkModal}>Cancel</button>
-                          <button type="submit" className="btn btn-primary">Save Link</button>
+                          <button type="submit" className="btn btn-primary">Save link</button>
                         </div>
                       </form>
                     </motion.div>
@@ -1253,19 +1757,18 @@
                       role="dialog"
                       aria-modal="true"
                       aria-labelledby="changelog-modal-title"
-                      initial={{ scale: 0.94, y: 12 }}
+                      initial={{ scale: 0.97, y: 8 }}
                       animate={{ scale: 1, y: 0 }}
-                      exit={{ scale: 0.94, y: 12 }}
-                      transition={{ type: "spring", damping: 28, stiffness: 380 }}
+                      exit={{ scale: 0.97, y: 8 }}
+                      transition={{ duration: 0.16 }}
                       className="modal-panel wide"
                     >
-                      <div className="glass-bg" aria-hidden="true"></div>
                       <div className="modal-header">
-                        <h2 id="changelog-modal-title" className="modal-title"><IconHistory size={18} style={{ color: 'var(--accent-active)' }} /> Latest Updates</h2>
+                        <h2 id="changelog-modal-title" className="modal-title">Changelog</h2>
                         <button type="button" className="modal-close" onClick={() => setIsChangelogOpen(false)} aria-label="Close"><IconX size={15} /></button>
                       </div>
                       <div className="modal-body">
-                        {isLoadingCommits && <div className="loader-container"><div className="loader"></div><p className="loader-text">Fetching updates from GitHub…</p></div>}
+                        {isLoadingCommits && <div className="loader-container"><div className="loader"></div><p className="loader-text">Loading updates from GitHub…</p></div>}
                         {commitError && <p className="error-text">{commitError}</p>}
                         {!isLoadingCommits && !commitError && apiCommits.length === 0 && <p className="muted-text">No recent updates found.</p>}
                         {!isLoadingCommits && !commitError && apiCommits.length > 0 && (
@@ -1273,9 +1776,9 @@
                             {apiCommits.map(log => (
                               <div key={log.sha} className="timeline-item">
                                 <div className="timeline-dot"></div>
-                                <div style={{ display: 'flex', alignItems: 'baseline', gap: '12px', marginBottom: '4px' }}>
+                                <div className="timeline-meta">
                                   <span className="timeline-date">{log.date}</span>
-                                  <a href={log.url} target="_blank" rel="noopener noreferrer" className="timeline-link">view commit</a>
+                                  <a href={log.url} target="_blank" rel="noopener noreferrer" className="timeline-link">commit</a>
                                 </div>
                                 <ul className="timeline-changes">
                                   {log.changes.map((c, i) => <li key={i} className="timeline-change">{c}</li>)}
@@ -1300,19 +1803,22 @@
                 {easterEggFound && <EasterEggModal onClose={() => setEasterEggFound(false)} />}
               </AnimatePresence>
 
+              {/* ─── BACK TO TOP ─── */}
+              <button
+                type="button"
+                className={`back-to-top ${showBackToTop ? 'visible' : 'hidden'}`}
+                onClick={scrollToTop}
+                aria-label="Back to top"
+                title="Back to top"
+              >
+                <IconArrowUp size={16} />
+              </button>
+
               {/* ─── TOAST ─── */}
               <div className={`toast ${toast.visible ? 'visible' : 'hidden'}`} role="status" aria-live="polite">
-                <div className="glass-bg" aria-hidden="true"></div>
                 <IconCheck size={14} className="toast-icon" />
-                {toast.message}
+                <span>{toast.message}</span>
               </div>
-
-              {/* ─── FOOTER ─── */}
-              <footer className="footer">
-                <p className="footer-text">
-                  Built for medical students · <a href="https://github.com/veeohdi/lectures" target="_blank" rel="noopener noreferrer" className="footer-link">GitHub</a>
-                </p>
-              </footer>
             </div>
           );
         }
