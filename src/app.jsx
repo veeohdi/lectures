@@ -531,6 +531,7 @@ function App() {
   const [commitError, setCommitError] = useState(null);
 
   const searchRef = useRef(null);
+  const navRef = useRef(null);
   const sidebarRef = useRef(null);
   const commitsLoadedRef = useRef(false);
   const toastTimeout = useRef(null);
@@ -548,15 +549,18 @@ function App() {
 
   useEffect(() => () => clearTimeout(toastTimeout.current), []);
 
+  const queryTrimmed = debouncedSearch.trim();
+  const isGlobalSearch = queryTrimmed.length > 0;
+
   // Scope accent colors synchronously before paint to avoid old-color flash
   useLayoutEffect(() => {
     const root = document.documentElement;
-    if (viewMode === 'subjects') {
+    if (viewMode === 'subjects' && !isGlobalSearch) {
       root.dataset.subject = getSubjectMeta(activeSubject).key;
     } else {
       delete root.dataset.subject;
     }
-  }, [viewMode, activeSubject]);
+  }, [viewMode, activeSubject, isGlobalSearch]);
 
   // Search debounce (150ms per spec)
   useEffect(() => {
@@ -889,51 +893,133 @@ function App() {
     } : null;
   }, [viewMode, hydratedParts, hydratedSubjects, activePart, activeSubject]);
 
-  // Filtered groups for rendering (preserving true group totals for ratios & headings)
-  const { visibleGroups, visibleLecturesCount } = useMemo(() => {
-    if (!activeCollection) return { visibleGroups: [], visibleLecturesCount: 0 };
-    const query = debouncedSearch.trim();
+  // Filtered groups for rendering (global across all tabs when searching; scoped to active tab otherwise)
+  const {
+    visibleGroups,
+    visibleLecturesCount,
+    globalLegendSubjects,
+    matchingCoveredCount,
+  } = useMemo(() => {
+    if (!activeCollection) {
+      return { visibleGroups: [], visibleLecturesCount: 0, globalLegendSubjects: [], matchingCoveredCount: 0 };
+    }
+
+    const passesFlags = (item) => {
+      if (withNotesOnly && !item.hasNotes) return false;
+      if (onlyBookmarked && !bookmarkedIds.has(item.topic.id)) return false;
+      return true;
+    };
+
+    if (!isGlobalSearch) {
+      let count = 0;
+      let covered = 0;
+      const groups = activeCollection.groups.map(group => {
+        const filteredItems = group.items.filter(passesFlags);
+        count += filteredItems.length;
+        filteredItems.forEach(item => { if (item.hasNotes) covered += 1; });
+        return { ...group, groupContext: null, visibleItems: filteredItems };
+      }).filter(group => group.visibleItems.length > 0);
+
+      return {
+        visibleGroups: groups,
+        visibleLecturesCount: count,
+        globalLegendSubjects: activeCollection.legendSubjects,
+        matchingCoveredCount: covered,
+      };
+    }
+
     let count = 0;
+    let covered = 0;
+    const presentSubjects = new Map();
+    const groups = [];
 
-    const groups = activeCollection.groups.map(group => {
-      const filteredItems = group.items.filter(item => {
-        if (withNotesOnly && !item.hasNotes) return false;
-        if (onlyBookmarked && !bookmarkedIds.has(item.topic.id)) return false;
-        if (!query) return true;
-        return (
-          fuzzyMatch(item.topic.title, query) ||
-          fuzzyMatch(item.instructor, query) ||
-          fuzzyMatch(item.subjectDisplay, query)
-        );
+    if (viewMode === 'systems') {
+      hydratedParts.forEach(part => {
+        const partMatches = fuzzyMatch(part.navLabel || '', queryTrimmed) || fuzzyMatch(part.title || '', queryTrimmed);
+        part.blocks.forEach(block => {
+          const blockMatches = partMatches || fuzzyMatch(block.title, queryTrimmed);
+          const filteredItems = block.items.filter(item => {
+            if (!passesFlags(item)) return false;
+            return (
+              blockMatches ||
+              fuzzyMatch(item.topic.title, queryTrimmed) ||
+              fuzzyMatch(item.instructor, queryTrimmed) ||
+              fuzzyMatch(item.subjectDisplay, queryTrimmed)
+            );
+          });
+          if (filteredItems.length > 0) {
+            count += filteredItems.length;
+            filteredItems.forEach(item => {
+              if (item.hasNotes) covered += 1;
+              if (!presentSubjects.has(item.subjectKey)) {
+                presentSubjects.set(item.subjectKey, { key: item.subjectKey, display: item.subjectDisplay });
+              }
+            });
+            groups.push({ ...block, groupContext: part.eyebrow || part.shortTitle, visibleItems: filteredItems });
+          }
+        });
       });
-      count += filteredItems.length;
-      return { ...group, visibleItems: filteredItems };
-    }).filter(group => group.visibleItems.length > 0);
+    } else {
+      hydratedSubjects.forEach(subj => {
+        const subjMatches = fuzzyMatch(subj.subject, queryTrimmed) || fuzzyMatch(subj.navLabel, queryTrimmed);
+        subj.groups.forEach(group => {
+          const filteredItems = group.items.filter(item => {
+            if (!passesFlags(item)) return false;
+            return (
+              subjMatches ||
+              fuzzyMatch(item.topic.title, queryTrimmed) ||
+              fuzzyMatch(item.instructor, queryTrimmed) ||
+              fuzzyMatch(item.subjectDisplay, queryTrimmed)
+            );
+          });
+          if (filteredItems.length > 0) {
+            count += filteredItems.length;
+            filteredItems.forEach(item => {
+              if (item.hasNotes) covered += 1;
+              if (!presentSubjects.has(item.subjectKey)) {
+                presentSubjects.set(item.subjectKey, { key: item.subjectKey, display: item.subjectDisplay });
+              }
+            });
+            groups.push({ ...group, groupContext: subj.navLabel, visibleItems: filteredItems });
+          }
+        });
+      });
+    }
 
-    return { visibleGroups: groups, visibleLecturesCount: count };
-  }, [activeCollection, debouncedSearch, withNotesOnly, onlyBookmarked, bookmarkedIds]);
+    const subjectOrder = ['ap', 'cp', 'haem', 'micro', 'pharm'];
+    const legend = subjectOrder.filter(k => presentSubjects.has(k)).map(k => presentSubjects.get(k));
+
+    return {
+      visibleGroups: groups,
+      visibleLecturesCount: count,
+      globalLegendSubjects: legend,
+      matchingCoveredCount: covered,
+    };
+  }, [activeCollection, hydratedParts, hydratedSubjects, viewMode, isGlobalSearch, queryTrimmed, withNotesOnly, onlyBookmarked, bookmarkedIds]);
 
   const handleSelectPart = useCallback((partId) => {
     jumpLockRef.current = null;
+    setSearchTerm("");
+    setDebouncedSearch("");
     setActivePart(partId);
     if (window.scrollY > 16) window.scrollTo({ top: 0, behavior: 'auto' });
   }, []);
 
   const handleSelectSubject = useCallback((subjName) => {
     jumpLockRef.current = null;
+    setSearchTerm("");
+    setDebouncedSearch("");
     setActiveSubject(subjName);
     if (window.scrollY > 16) window.scrollTo({ top: 0, behavior: 'auto' });
   }, []);
 
-  const handleToggleViewMode = useCallback(() => {
+  const handleSetViewMode = useCallback((next) => {
+    if (next === viewMode) return;
     jumpLockRef.current = null;
-    setViewMode(prev => {
-      const next = prev === 'systems' ? 'subjects' : 'systems';
-      safeSetStorage(VIEW_MODE_STORAGE_KEY, next);
-      return next;
-    });
+    setViewMode(next);
+    safeSetStorage(VIEW_MODE_STORAGE_KEY, next);
     if (window.scrollY > 16) window.scrollTo({ top: 0, behavior: 'auto' });
-  }, []);
+  }, [viewMode]);
 
   const handleJumpToAnchor = useCallback((anchorId) => {
     if (!anchorId) return;
@@ -976,7 +1062,7 @@ function App() {
       rafId = null;
       const y = window.scrollY || window.pageYOffset || 0;
       setShowBackToTop(y > 420);
-      const topOffset = window.innerWidth >= 1024 ? 92 : (window.innerWidth >= 640 ? 140 : 120);
+      const topOffset = window.innerWidth >= 1024 ? 92 : (window.innerWidth >= 640 ? 124 : 120);
 
       const lock = jumpLockRef.current;
       if (lock && Date.now() < lock.until) {
@@ -1052,17 +1138,35 @@ function App() {
     }
   }, [activeAnchorId]);
 
-  const queryTrimmed = debouncedSearch.trim();
-  const hasActiveFilter = Boolean(queryTrimmed || withNotesOnly || onlyBookmarked);
+  // Keep active Part/Subject tab scrolled into view on narrow horizontal navs
+  useEffect(() => {
+    const nav = navRef.current;
+    if (!nav || isGlobalSearch) return;
+    const activeTab = nav.querySelector('.nav-tab.active');
+    if (!activeTab) return;
+    const targetLeft = activeTab.offsetLeft - (nav.clientWidth - activeTab.offsetWidth) / 2;
+    nav.scrollTo({
+      left: Math.max(0, targetLeft),
+      behavior: prefersReducedMotion() ? 'auto' : 'smooth',
+    });
+  }, [viewMode, activePart, activeSubject, isGlobalSearch]);
+
+  const hasActiveFilter = Boolean(isGlobalSearch || withNotesOnly || onlyBookmarked);
   const liveAnnouncement = hasInteractedFilterRef.current
     ? `${visibleLecturesCount} ${visibleLecturesCount === 1 ? 'lecture' : 'lectures'} shown`
     : '';
 
   if (!activeCollection) return null;
 
-  const pct = activeCollection.totalCount > 0
-    ? Math.round((activeCollection.coveredCount / activeCollection.totalCount) * 100)
-    : 0;
+  const covCovered = isGlobalSearch ? matchingCoveredCount : activeCollection.coveredCount;
+  const covTotal = isGlobalSearch ? visibleLecturesCount : activeCollection.totalCount;
+  const pct = covTotal > 0 ? Math.round((covCovered / covTotal) * 100) : 0;
+  const sidebarGroups = hasActiveFilter ? visibleGroups : activeCollection.groups;
+  const sidebarHeading = isGlobalSearch
+    ? (viewMode === 'systems' ? 'Matching blocks' : 'Matching lecturers')
+    : activeCollection.sidebarHeading;
+  const activeLegendSubjects = isGlobalSearch ? globalLegendSubjects : activeCollection.legendSubjects;
+  const showLegend = (viewMode === 'systems' || isGlobalSearch) && activeLegendSubjects.length > 0;
 
   return (
     <div className="app-shell">
@@ -1084,10 +1188,29 @@ function App() {
             MedVault
           </a>
 
-          <nav className="primary-nav" aria-label={viewMode === 'systems' ? 'Parts' : 'Subjects'}>
+          <div className="mode-switch" role="group" aria-label="Browse mode">
+            <button
+              type="button"
+              className={`mode-btn ${viewMode === 'systems' ? 'active' : ''}`}
+              aria-pressed={viewMode === 'systems'}
+              onClick={() => handleSetViewMode('systems')}
+            >
+              Systems
+            </button>
+            <button
+              type="button"
+              className={`mode-btn ${viewMode === 'subjects' ? 'active' : ''}`}
+              aria-pressed={viewMode === 'subjects'}
+              onClick={() => handleSetViewMode('subjects')}
+            >
+              Subjects
+            </button>
+          </div>
+
+          <nav ref={navRef} className="primary-nav" aria-label={viewMode === 'systems' ? 'Parts' : 'Subjects'}>
             {viewMode === 'systems' ? (
               hydratedParts.map(part => {
-                const isActive = part.id === activePart;
+                const isActive = !isGlobalSearch && part.id === activePart;
                 return (
                   <button
                     key={part.id}
@@ -1102,12 +1225,12 @@ function App() {
               })
             ) : (
               hydratedSubjects.map(subj => {
-                const isActive = subj.subject === activeSubject;
+                const isActive = !isGlobalSearch && subj.subject === activeSubject;
                 return (
                   <button
                     key={subj.subject}
                     type="button"
-                    className={`nav-tab subj-${subj.id} ${isActive ? 'active' : ''}`}
+                    className={`nav-tab ${isActive ? 'active' : ''}`}
                     aria-current={isActive ? 'page' : undefined}
                     onClick={() => handleSelectSubject(subj.subject)}
                   >
@@ -1142,7 +1265,7 @@ function App() {
               ref={searchRef}
               type="search"
               className="search-input"
-              placeholder="Search lectures or lecturers"
+              placeholder="Search all lectures or lecturers"
               value={searchTerm}
               onChange={e => {
                 hasInteractedFilterRef.current = true;
@@ -1171,7 +1294,7 @@ function App() {
           className="sidebar"
           aria-label={viewMode === 'systems' ? 'Blocks' : 'Lecturers'}
         >
-          <div className="sidebar-heading">{activeCollection.sidebarHeading}</div>
+          <div className="sidebar-heading">{sidebarHeading}</div>
 
           {/* Mobile (< 640px) block/lecturer <select> jump */}
           <div className="mobile-jump-wrap">
@@ -1183,10 +1306,10 @@ function App() {
               onChange={e => handleJumpToAnchor(e.target.value)}
             >
               <option value="" disabled>{activeCollection.jumpPlaceholder}</option>
-              {(visibleGroups.length > 0 ? visibleGroups : activeCollection.groups).map(group => (
+              {sidebarGroups.map(group => (
                 <option key={group.id} value={group.id}>
-                  {viewMode === 'systems' && group.number != null ? `${String(group.number).padStart(2, '0')} · ` : ''}
-                  {group.shortTitle} ({group.coveredCount}/{group.totalCount})
+                  {group.groupContext ? `${group.groupContext} · ` : (viewMode === 'systems' && group.number != null ? `${String(group.number).padStart(2, '0')} · ` : '')}
+                  {group.shortTitle} ({isGlobalSearch ? group.visibleItems.length : `${group.coveredCount}/${group.totalCount}`})
                 </option>
               ))}
             </select>
@@ -1194,9 +1317,7 @@ function App() {
 
           {/* Tablet horizontal scroller (640–1023px) & Desktop sticky list (>= 1024px) */}
           <ol className="sidebar-list">
-            {activeCollection.groups.map(group => {
-              const isVisible = !hasActiveFilter || visibleGroups.some(vg => vg.id === group.id);
-              if (!isVisible) return null;
+            {sidebarGroups.map(group => {
               const isActive = activeAnchorId === group.id;
               return (
                 <li key={group.id}>
@@ -1213,7 +1334,9 @@ function App() {
                       {String(group.number ?? '').padStart(2, '0')}
                     </span>
                     <span className="sidebar-title">{group.shortTitle}</span>
-                    <span className="sidebar-ratio">{group.coveredCount}/{group.totalCount}</span>
+                    <span className="sidebar-ratio">
+                      {isGlobalSearch ? group.visibleItems.length : `${group.coveredCount}/${group.totalCount}`}
+                    </span>
                   </a>
                 </li>
               );
@@ -1222,14 +1345,14 @@ function App() {
 
           <div className="coverage-box">
             <p className="coverage-text">
-              <strong>{activeCollection.coveredCount} of {activeCollection.totalCount}</strong> lectures have notes
+              <strong>{covCovered} of {covTotal}</strong> {isGlobalSearch ? 'matching lectures have notes' : 'lectures have notes'}
             </p>
             <div
               className="coverage-track"
               role="progressbar"
-              aria-valuenow={activeCollection.coveredCount}
+              aria-valuenow={covCovered}
               aria-valuemin={0}
-              aria-valuemax={activeCollection.totalCount}
+              aria-valuemax={covTotal}
               aria-label="Notes coverage"
             >
               <div className="coverage-fill" style={{ width: `${pct}%` }}></div>
@@ -1241,17 +1364,28 @@ function App() {
               </button>
             </p>
           </div>
+
+          {showLegend && (
+            <div className="sidebar-legend" aria-label="Subject color key">
+              <div className="sidebar-heading">Subjects</div>
+              <ul className="sidebar-legend-list">
+                {activeLegendSubjects.map(subj => (
+                  <li key={subj.key} className="sidebar-legend-item">
+                    <span className={`legend-swatch ${subj.key}`} aria-hidden="true"></span>
+                    <span>{subj.display}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </aside>
 
         <main id="lectures-main" className="index-col">
           <div className="sr-only" role="status" aria-live="polite">{liveAnnouncement}</div>
 
           <div className="eyebrow-row">
-            <span className="part-eyebrow">{activeCollection.eyebrow}</span>
+            <span className="part-eyebrow">{isGlobalSearch ? 'Search results' : activeCollection.eyebrow}</span>
             <div className="utility-links">
-              <button type="button" className="util-link" onClick={handleToggleViewMode}>
-                {viewMode === 'systems' ? 'Browse by subject' : 'Browse by system'}
-              </button>
               <button type="button" className="util-link" onClick={() => setIsChangelogOpen(true)}>
                 Changelog
               </button>
@@ -1276,9 +1410,20 @@ function App() {
             </div>
           </div>
 
-          <h1 className="part-title">{activeCollection.title}</h1>
+          <h1 className="part-title">
+            {isGlobalSearch ? `Results for “${queryTrimmed}”` : activeCollection.title}
+          </h1>
           {(() => {
-            const leadText = (
+            const leadText = isGlobalSearch ? (
+              <p className="part-lead">
+                {visibleLecturesCount} {visibleLecturesCount === 1 ? 'lecture' : 'lectures'} across {visibleGroups.length}{' '}
+                {visibleGroups.length === 1 ? activeCollection.groupSingular : activeCollection.groupPlural}
+                {' · '}
+                <button type="button" className="inline-link" onClick={handleClearSearch}>
+                  Clear search
+                </button>
+              </p>
+            ) : (
               <p className="part-lead">
                 {activeCollection.totalCount} lectures · {activeCollection.groups.length}{' '}
                 {activeCollection.groups.length === 1 ? activeCollection.groupSingular : activeCollection.groupPlural}
@@ -1314,25 +1459,6 @@ function App() {
               </div>
             );
 
-            if (viewMode === 'systems') {
-              return (
-                <>
-                  {leadText}
-                  <div className="legend-bar">
-                    <div className="legend-items" aria-label="Subjects">
-                      {activeCollection.legendSubjects.map(subj => (
-                        <span key={subj.key} className="legend-item">
-                          <span className={`legend-swatch ${subj.key}`} aria-hidden="true"></span>
-                          <span>{subj.display}</span>
-                        </span>
-                      ))}
-                    </div>
-                    {filterChecks}
-                  </div>
-                </>
-              );
-            }
-
             return (
               <div className="subject-meta-bar">
                 {leadText}
@@ -1341,12 +1467,12 @@ function App() {
             );
           })()}
 
-          <div key={`${viewMode}-${viewMode === 'systems' ? activePart : activeSubject}`}>
+          <div key={isGlobalSearch ? `search-${viewMode}` : `${viewMode}-${viewMode === 'systems' ? activePart : activeSubject}`}>
           {visibleGroups.length === 0 ? (
             <div className="empty-state">
               {queryTrimmed ? (
                 <>
-                  <p>No lectures match “{queryTrimmed}”.</p>
+                  <p>No lectures match “{queryTrimmed}” across the archive.</p>
                   <button type="button" className="inline-link" onClick={handleClearSearch}>
                     Clear search
                   </button>
@@ -1380,6 +1506,9 @@ function App() {
                   <div className="block-header">
                     <span className="block-num">{String(group.number ?? '').padStart(2, '0')}</span>
                     <h2 id={headingId} className="block-title">{group.title}</h2>
+                    {group.groupContext && (
+                      <span className="block-context">{group.groupContext}</span>
+                    )}
                     <span className="block-count">{group.coveredCount} of {group.totalCount} with notes</span>
                   </div>
 
@@ -1389,23 +1518,30 @@ function App() {
                       const hasG = isValidHttpUrl(topic.gdoc);
                       const hasN = isValidHttpUrl(topic.nlm);
                       const isPinned = bookmarkedIds.has(topic.id);
+                      const showSubjectColors = viewMode === 'systems' || isGlobalSearch;
 
                       return (
                         <li
                           key={topic.id}
                           className={`lecture-row ${hasNotes ? '' : 'no-notes'}`}
-                          data-row-subj={viewMode === 'systems' ? subjectKey : undefined}
+                          data-row-subj={showSubjectColors ? subjectKey : undefined}
                         >
                           <div className="lecture-text">
                             <span className="lecture-title">
                               {highlightText(topic.title, debouncedSearch)}
                             </span>
-                            <span className="lecture-meta">
-                              {highlightText(instructor, debouncedSearch)}
-                              {viewMode === 'systems' && (
-                                <span className="sr-only"> — {subjectDisplay}</span>
-                              )}
-                            </span>
+                            {(viewMode === 'systems' || isGlobalSearch) && (
+                              <span className="lecture-meta">
+                                {highlightText(instructor, debouncedSearch)}
+                                {isGlobalSearch && viewMode === 'subjects' ? (
+                                  <> · {subjectDisplay}</>
+                                ) : (
+                                  viewMode === 'systems' && (
+                                    <span className="sr-only"> — {subjectDisplay}</span>
+                                  )
+                                )}
+                              </span>
+                            )}
                           </div>
 
                           <div className="lecture-actions">

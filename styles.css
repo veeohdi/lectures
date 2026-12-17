@@ -8,6 +8,7 @@
    DESIGN TOKENS — LIGHT (Editorial Paper)
    ───────────────────────────────────────────── */
 :root {
+  color-scheme: light;
   --bg: #F6F5F1;
   --surface: #FFFFFF;
   --ink: #1C1F23;
@@ -19,12 +20,12 @@
   --line-soft: #E3E1D9;
   --search-border: #C9C7BE;
   --hover: #EEEDE7;
-  --accent: #1D3FAF;
-  --accent-hover: #132B7A;
-  --accent-tint: #E6E9F5;
+  --accent: #3B4454;
+  --accent-hover: #1E2430;
+  --accent-tint: #E5E7EB;
 
   --subj-ap: #2B6CB0;
-  --subj-cp: #B07A0A;
+  --subj-cp: #8A5600;
   --subj-haem: #8C2F39;
   --subj-micro: #1F6E43;
   --subj-pharm: #6B3FA0;
@@ -42,6 +43,7 @@
    DESIGN TOKENS — DARK
    ───────────────────────────────────────────── */
 [data-theme="dark"] {
+  color-scheme: dark;
   --bg: #15171A;
   --surface: #1E2125;
   --ink: #ECEDEE;
@@ -53,9 +55,9 @@
   --line-soft: #24282C;
   --search-border: #3A3F46;
   --hover: #1F2226;
-  --accent: #8FA8F5;
-  --accent-hover: #B4C4FA;
-  --accent-tint: #1E2A4D;
+  --accent: #9AA4B2;
+  --accent-hover: #C2CAD6;
+  --accent-tint: #242933;
 
   --subj-ap: #5B9BE0;
   --subj-cp: #D9A53A;
@@ -68,7 +70,7 @@
 
 /* Department-scoped accent overrides (Browse by subject) */
 :root[data-subject="ap"]    { --accent: #225A99; --accent-hover: #173F6E; --accent-tint: #E6EFF9; }
-:root[data-subject="cp"]    { --accent: #8A5E00; --accent-hover: #634200; --accent-tint: #F6EED9; }
+:root[data-subject="cp"]    { --accent: #7A4B00; --accent-hover: #573400; --accent-tint: #F5EBD6; }
 :root[data-subject="haem"]  { --accent: #8C2F39; --accent-hover: #661E26; --accent-tint: #F5E6E8; }
 :root[data-subject="micro"] { --accent: #1F6E43; --accent-hover: #144D2E; --accent-tint: #E5F2EB; }
 :root[data-subject="pharm"] { --accent: #6B3FA0; --accent-hover: #4C2A75; --accent-tint: #EFE9F7; }
@@ -200,7 +202,7 @@ a {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 12px 28px;
+  gap: 10px 20px;
 }
 
 .wordmark {
@@ -214,6 +216,52 @@ a {
   color: var(--ink);
   text-decoration: none;
   flex-shrink: 0;
+}
+
+.mode-switch {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--hover);
+  flex-shrink: 0;
+  transition: background-color var(--t-base) var(--ease), border-color var(--t-base) var(--ease);
+}
+
+[data-theme="dark"] .mode-switch {
+  background: var(--bg);
+}
+
+.mode-btn {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 0 10px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease);
+}
+
+.mode-btn:not(.active):hover {
+  color: var(--ink);
+}
+
+.mode-btn.active {
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: 700;
+}
+
+[data-theme="dark"] .mode-btn.active {
+  background: var(--line);
+  color: var(--ink);
 }
 
 .primary-nav {
@@ -253,17 +301,9 @@ a {
 }
 
 .nav-tab.active {
-  background: var(--ink);
+  background: var(--accent);
   color: var(--ink-inverse);
   font-weight: 700;
-}
-
-.nav-tab.active.subj-ap,
-.nav-tab.active.subj-cp,
-.nav-tab.active.subj-haem,
-.nav-tab.active.subj-micro,
-.nav-tab.active.subj-pharm {
-  background: var(--accent);
 }
 
 /* Search Box */
@@ -293,8 +333,9 @@ a {
   align-items: center;
   gap: 8px;
   height: 40px;
-  width: 100%;
-  max-width: 320px;
+  flex: 0 1 260px;
+  min-width: 190px;
+  max-width: 280px;
   padding: 0 12px;
   border: 1px solid var(--search-border);
   border-radius: 6px;
@@ -360,22 +401,69 @@ a {
   color: var(--ink);
 }
 
-@media (max-width: 1023px) {
+@media (min-width: 1024px) {
+  .header-inner {
+    flex-wrap: nowrap;
+  }
+}
+
+@media (min-width: 1024px) and (max-width: 1199px) {
+  .header-inner {
+    padding: 12px 24px;
+    gap: 8px 12px;
+  }
+
+  .mode-btn {
+    padding: 0 8px;
+  }
+
+  .nav-tab {
+    padding: 0 9px;
+    font-size: 14px;
+  }
+
   .search-box {
-    max-width: none;
+    flex: 1 1 170px;
+    min-width: 150px;
+    max-width: 240px;
+  }
+}
+
+@media (min-width: 640px) and (max-width: 1023px) {
+  .header-inner {
+    padding: 10px 24px;
+    gap: 8px 14px;
+  }
+
+  .primary-nav {
+    order: 2;
     flex: 1 1 100%;
-    margin-left: 0;
+  }
+
+  .search-box {
+    order: 1;
+    flex: 1 1 190px;
+    min-width: 150px;
+    max-width: 300px;
+    margin-left: auto;
   }
 }
 
 @media (max-width: 639px) {
   .header-inner {
-    padding: 8px 20px;
-    gap: 6px 12px;
+    padding: 8px 16px;
+    gap: 6px 8px;
+  }
+
+  .mode-btn {
+    min-height: 36px;
+    padding: 0 9px;
   }
 
   .mobile-search-toggle {
     display: inline-flex;
+    width: 40px;
+    height: 40px;
   }
 
   .primary-nav {
@@ -404,6 +492,28 @@ a {
   }
 }
 
+@media (max-width: 380px) {
+  .header-inner {
+    padding: 8px 12px;
+    gap: 6px 6px;
+  }
+
+  .wordmark {
+    font-size: 16px;
+  }
+
+  .mode-btn {
+    min-height: 32px;
+    padding: 0 7px;
+    font-size: 12.5px;
+  }
+
+  .mobile-search-toggle {
+    width: 38px;
+    height: 38px;
+  }
+}
+
 /* ─────────────────────────────────────────────
    TWO-COLUMN BODY LAYOUT
    ───────────────────────────────────────────── */
@@ -429,7 +539,12 @@ a {
     top: 93px;
     max-height: calc(100vh - 117px);
     overflow-y: auto;
-    padding-right: 4px;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+
+  .sidebar::-webkit-scrollbar {
+    display: none;
   }
 }
 
@@ -530,8 +645,13 @@ a {
     flex-direction: row;
     overflow-x: auto;
     gap: 8px;
-    padding-bottom: 8px;
-    scrollbar-width: thin;
+    padding-bottom: 2px;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+
+  .sidebar-list::-webkit-scrollbar {
+    display: none;
   }
 
   .sidebar-list li {
@@ -647,6 +767,63 @@ a {
   text-decoration: underline;
 }
 
+.sidebar-legend {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+.sidebar-legend-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sidebar-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  line-height: 1.35;
+  color: var(--ink-2);
+}
+
+@media (min-width: 1024px) {
+  .sidebar-link {
+    min-height: 34px;
+    padding: 4px 10px;
+    font-size: 14px;
+  }
+
+  .coverage-box {
+    margin-top: 14px;
+    padding-top: 12px;
+  }
+
+  .sidebar-legend {
+    margin-top: 12px;
+    padding-top: 10px;
+  }
+
+  .sidebar-legend-list {
+    gap: 4px;
+  }
+}
+
+@media (max-width: 1023px) {
+  .sidebar-legend {
+    margin-top: 14px;
+    padding-top: 14px;
+  }
+
+  .sidebar-legend-list {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 8px 16px;
+  }
+}
+
 /* ─────────────────────────────────────────────
    PART HEADING & UTILITY LINKS
    ───────────────────────────────────────────── */
@@ -712,19 +889,8 @@ a {
 }
 
 /* ─────────────────────────────────────────────
-   LEGEND & FILTER BAR
+   META & FILTER BAR
    ───────────────────────────────────────────── */
-.legend-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px 20px;
-  padding: 12px 0;
-  border-top: 1px solid var(--ink);
-  border-bottom: 1px solid var(--line);
-  margin-bottom: 8px;
-}
-
 .subject-meta-bar {
   display: flex;
   flex-wrap: wrap;
@@ -738,21 +904,6 @@ a {
 
 .subject-meta-bar .part-lead {
   margin-bottom: 0;
-}
-
-.legend-items {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 20px;
-}
-
-.legend-item {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 14px;
-  color: var(--ink-2);
 }
 
 .legend-swatch {
@@ -811,7 +962,7 @@ a {
 
 @media (max-width: 1023px) {
   .block-section {
-    scroll-margin-top: 140px;
+    scroll-margin-top: 124px;
   }
 }
 
@@ -852,6 +1003,13 @@ a {
   white-space: nowrap;
 }
 
+.block-context {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
 .lecture-list {
   list-style: none;
 }
@@ -872,7 +1030,7 @@ a {
 
 /* Per-row department accents in Browse by system */
 .lecture-row[data-row-subj="ap"]    { --accent: #225A99; --accent-hover: #173F6E; }
-.lecture-row[data-row-subj="cp"]    { --accent: #8A5E00; --accent-hover: #634200; }
+.lecture-row[data-row-subj="cp"]    { --accent: #7A4B00; --accent-hover: #573400; }
 .lecture-row[data-row-subj="haem"]  { --accent: #8C2F39; --accent-hover: #661E26; }
 .lecture-row[data-row-subj="micro"] { --accent: #1F6E43; --accent-hover: #144D2E; }
 .lecture-row[data-row-subj="pharm"] { --accent: #6B3FA0; --accent-hover: #4C2A75; }

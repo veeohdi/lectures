@@ -636,6 +636,7 @@ function App() {
   const [isLoadingCommits, setIsLoadingCommits] = useState(false);
   const [commitError, setCommitError] = useState(null);
   const searchRef = useRef(null);
+  const navRef = useRef(null);
   const sidebarRef = useRef(null);
   const commitsLoadedRef = useRef(false);
   const toastTimeout = useRef(null);
@@ -662,16 +663,18 @@ function App() {
     }), 2600);
   }, []);
   useEffect(() => () => clearTimeout(toastTimeout.current), []);
+  const queryTrimmed = debouncedSearch.trim();
+  const isGlobalSearch = queryTrimmed.length > 0;
 
   // Scope accent colors synchronously before paint to avoid old-color flash
   useLayoutEffect(() => {
     const root = document.documentElement;
-    if (viewMode === 'subjects') {
+    if (viewMode === 'subjects' && !isGlobalSearch) {
       root.dataset.subject = getSubjectMeta(activeSubject).key;
     } else {
       delete root.dataset.subject;
     }
-  }, [viewMode, activeSubject]);
+  }, [viewMode, activeSubject, isGlobalSearch]);
 
   // Search debounce (150ms per spec)
   useEffect(() => {
@@ -989,37 +992,121 @@ function App() {
     } : null;
   }, [viewMode, hydratedParts, hydratedSubjects, activePart, activeSubject]);
 
-  // Filtered groups for rendering (preserving true group totals for ratios & headings)
+  // Filtered groups for rendering (global across all tabs when searching; scoped to active tab otherwise)
   const {
     visibleGroups,
-    visibleLecturesCount
+    visibleLecturesCount,
+    globalLegendSubjects,
+    matchingCoveredCount
   } = useMemo(() => {
-    if (!activeCollection) return {
-      visibleGroups: [],
-      visibleLecturesCount: 0
-    };
-    const query = debouncedSearch.trim();
-    let count = 0;
-    const groups = activeCollection.groups.map(group => {
-      const filteredItems = group.items.filter(item => {
-        if (withNotesOnly && !item.hasNotes) return false;
-        if (onlyBookmarked && !bookmarkedIds.has(item.topic.id)) return false;
-        if (!query) return true;
-        return fuzzyMatch(item.topic.title, query) || fuzzyMatch(item.instructor, query) || fuzzyMatch(item.subjectDisplay, query);
-      });
-      count += filteredItems.length;
+    if (!activeCollection) {
       return {
-        ...group,
-        visibleItems: filteredItems
+        visibleGroups: [],
+        visibleLecturesCount: 0,
+        globalLegendSubjects: [],
+        matchingCoveredCount: 0
       };
-    }).filter(group => group.visibleItems.length > 0);
+    }
+    const passesFlags = item => {
+      if (withNotesOnly && !item.hasNotes) return false;
+      if (onlyBookmarked && !bookmarkedIds.has(item.topic.id)) return false;
+      return true;
+    };
+    if (!isGlobalSearch) {
+      let count = 0;
+      let covered = 0;
+      const groups = activeCollection.groups.map(group => {
+        const filteredItems = group.items.filter(passesFlags);
+        count += filteredItems.length;
+        filteredItems.forEach(item => {
+          if (item.hasNotes) covered += 1;
+        });
+        return {
+          ...group,
+          groupContext: null,
+          visibleItems: filteredItems
+        };
+      }).filter(group => group.visibleItems.length > 0);
+      return {
+        visibleGroups: groups,
+        visibleLecturesCount: count,
+        globalLegendSubjects: activeCollection.legendSubjects,
+        matchingCoveredCount: covered
+      };
+    }
+    let count = 0;
+    let covered = 0;
+    const presentSubjects = new Map();
+    const groups = [];
+    if (viewMode === 'systems') {
+      hydratedParts.forEach(part => {
+        const partMatches = fuzzyMatch(part.navLabel || '', queryTrimmed) || fuzzyMatch(part.title || '', queryTrimmed);
+        part.blocks.forEach(block => {
+          const blockMatches = partMatches || fuzzyMatch(block.title, queryTrimmed);
+          const filteredItems = block.items.filter(item => {
+            if (!passesFlags(item)) return false;
+            return blockMatches || fuzzyMatch(item.topic.title, queryTrimmed) || fuzzyMatch(item.instructor, queryTrimmed) || fuzzyMatch(item.subjectDisplay, queryTrimmed);
+          });
+          if (filteredItems.length > 0) {
+            count += filteredItems.length;
+            filteredItems.forEach(item => {
+              if (item.hasNotes) covered += 1;
+              if (!presentSubjects.has(item.subjectKey)) {
+                presentSubjects.set(item.subjectKey, {
+                  key: item.subjectKey,
+                  display: item.subjectDisplay
+                });
+              }
+            });
+            groups.push({
+              ...block,
+              groupContext: part.eyebrow || part.shortTitle,
+              visibleItems: filteredItems
+            });
+          }
+        });
+      });
+    } else {
+      hydratedSubjects.forEach(subj => {
+        const subjMatches = fuzzyMatch(subj.subject, queryTrimmed) || fuzzyMatch(subj.navLabel, queryTrimmed);
+        subj.groups.forEach(group => {
+          const filteredItems = group.items.filter(item => {
+            if (!passesFlags(item)) return false;
+            return subjMatches || fuzzyMatch(item.topic.title, queryTrimmed) || fuzzyMatch(item.instructor, queryTrimmed) || fuzzyMatch(item.subjectDisplay, queryTrimmed);
+          });
+          if (filteredItems.length > 0) {
+            count += filteredItems.length;
+            filteredItems.forEach(item => {
+              if (item.hasNotes) covered += 1;
+              if (!presentSubjects.has(item.subjectKey)) {
+                presentSubjects.set(item.subjectKey, {
+                  key: item.subjectKey,
+                  display: item.subjectDisplay
+                });
+              }
+            });
+            groups.push({
+              ...group,
+              groupContext: subj.navLabel,
+              visibleItems: filteredItems
+            });
+          }
+        });
+      });
+    }
+    const subjectOrder = ['ap', 'cp', 'haem', 'micro', 'pharm'];
+    const legend = subjectOrder.filter(k => presentSubjects.has(k)).map(k => presentSubjects.get(k));
     return {
       visibleGroups: groups,
-      visibleLecturesCount: count
+      visibleLecturesCount: count,
+      globalLegendSubjects: legend,
+      matchingCoveredCount: covered
     };
-  }, [activeCollection, debouncedSearch, withNotesOnly, onlyBookmarked, bookmarkedIds]);
+  }, [activeCollection, hydratedParts, hydratedSubjects, viewMode, isGlobalSearch, queryTrimmed, withNotesOnly, onlyBookmarked, bookmarkedIds]);
   const handleSelectPart = useCallback(partId => {
     jumpLockRef.current = null;
+    setSearchTerm("");
+    setDebouncedSearch("");
     setActivePart(partId);
     if (window.scrollY > 16) window.scrollTo({
       top: 0,
@@ -1028,24 +1115,24 @@ function App() {
   }, []);
   const handleSelectSubject = useCallback(subjName => {
     jumpLockRef.current = null;
+    setSearchTerm("");
+    setDebouncedSearch("");
     setActiveSubject(subjName);
     if (window.scrollY > 16) window.scrollTo({
       top: 0,
       behavior: 'auto'
     });
   }, []);
-  const handleToggleViewMode = useCallback(() => {
+  const handleSetViewMode = useCallback(next => {
+    if (next === viewMode) return;
     jumpLockRef.current = null;
-    setViewMode(prev => {
-      const next = prev === 'systems' ? 'subjects' : 'systems';
-      safeSetStorage(VIEW_MODE_STORAGE_KEY, next);
-      return next;
-    });
+    setViewMode(next);
+    safeSetStorage(VIEW_MODE_STORAGE_KEY, next);
     if (window.scrollY > 16) window.scrollTo({
       top: 0,
       behavior: 'auto'
     });
-  }, []);
+  }, [viewMode]);
   const handleJumpToAnchor = useCallback(anchorId => {
     if (!anchorId) return;
     setActiveAnchorId(anchorId);
@@ -1087,7 +1174,7 @@ function App() {
       rafId = null;
       const y = window.scrollY || window.pageYOffset || 0;
       setShowBackToTop(y > 420);
-      const topOffset = window.innerWidth >= 1024 ? 92 : window.innerWidth >= 640 ? 140 : 120;
+      const topOffset = window.innerWidth >= 1024 ? 92 : window.innerWidth >= 640 ? 124 : 120;
       const lock = jumpLockRef.current;
       if (lock && Date.now() < lock.until) {
         const target = document.getElementById(lock.id);
@@ -1166,11 +1253,29 @@ function App() {
       sidebar.scrollTop = linkBottom - sidebar.clientHeight + 16;
     }
   }, [activeAnchorId]);
-  const queryTrimmed = debouncedSearch.trim();
-  const hasActiveFilter = Boolean(queryTrimmed || withNotesOnly || onlyBookmarked);
+
+  // Keep active Part/Subject tab scrolled into view on narrow horizontal navs
+  useEffect(() => {
+    const nav = navRef.current;
+    if (!nav || isGlobalSearch) return;
+    const activeTab = nav.querySelector('.nav-tab.active');
+    if (!activeTab) return;
+    const targetLeft = activeTab.offsetLeft - (nav.clientWidth - activeTab.offsetWidth) / 2;
+    nav.scrollTo({
+      left: Math.max(0, targetLeft),
+      behavior: prefersReducedMotion() ? 'auto' : 'smooth'
+    });
+  }, [viewMode, activePart, activeSubject, isGlobalSearch]);
+  const hasActiveFilter = Boolean(isGlobalSearch || withNotesOnly || onlyBookmarked);
   const liveAnnouncement = hasInteractedFilterRef.current ? `${visibleLecturesCount} ${visibleLecturesCount === 1 ? 'lecture' : 'lectures'} shown` : '';
   if (!activeCollection) return null;
-  const pct = activeCollection.totalCount > 0 ? Math.round(activeCollection.coveredCount / activeCollection.totalCount * 100) : 0;
+  const covCovered = isGlobalSearch ? matchingCoveredCount : activeCollection.coveredCount;
+  const covTotal = isGlobalSearch ? visibleLecturesCount : activeCollection.totalCount;
+  const pct = covTotal > 0 ? Math.round(covCovered / covTotal * 100) : 0;
+  const sidebarGroups = hasActiveFilter ? visibleGroups : activeCollection.groups;
+  const sidebarHeading = isGlobalSearch ? viewMode === 'systems' ? 'Matching blocks' : 'Matching lecturers' : activeCollection.sidebarHeading;
+  const activeLegendSubjects = isGlobalSearch ? globalLegendSubjects : activeCollection.legendSubjects;
+  const showLegend = (viewMode === 'systems' || isGlobalSearch) && activeLegendSubjects.length > 0;
   return /*#__PURE__*/React.createElement("div", {
     className: "app-shell"
   }, /*#__PURE__*/React.createElement("a", {
@@ -1189,11 +1294,26 @@ function App() {
       handleResetFilters();
       scrollToTop();
     }
-  }, "MedVault"), /*#__PURE__*/React.createElement("nav", {
+  }, "MedVault"), /*#__PURE__*/React.createElement("div", {
+    className: "mode-switch",
+    role: "group",
+    "aria-label": "Browse mode"
+  }, /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: `mode-btn ${viewMode === 'systems' ? 'active' : ''}`,
+    "aria-pressed": viewMode === 'systems',
+    onClick: () => handleSetViewMode('systems')
+  }, "Systems"), /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: `mode-btn ${viewMode === 'subjects' ? 'active' : ''}`,
+    "aria-pressed": viewMode === 'subjects',
+    onClick: () => handleSetViewMode('subjects')
+  }, "Subjects")), /*#__PURE__*/React.createElement("nav", {
+    ref: navRef,
     className: "primary-nav",
     "aria-label": viewMode === 'systems' ? 'Parts' : 'Subjects'
   }, viewMode === 'systems' ? hydratedParts.map(part => {
-    const isActive = part.id === activePart;
+    const isActive = !isGlobalSearch && part.id === activePart;
     return /*#__PURE__*/React.createElement("button", {
       key: part.id,
       type: "button",
@@ -1202,11 +1322,11 @@ function App() {
       onClick: () => handleSelectPart(part.id)
     }, part.navLabel || part.shortTitle);
   }) : hydratedSubjects.map(subj => {
-    const isActive = subj.subject === activeSubject;
+    const isActive = !isGlobalSearch && subj.subject === activeSubject;
     return /*#__PURE__*/React.createElement("button", {
       key: subj.subject,
       type: "button",
-      className: `nav-tab subj-${subj.id} ${isActive ? 'active' : ''}`,
+      className: `nav-tab ${isActive ? 'active' : ''}`,
       "aria-current": isActive ? 'page' : undefined,
       onClick: () => handleSelectSubject(subj.subject)
     }, subj.navLabel);
@@ -1238,7 +1358,7 @@ function App() {
     ref: searchRef,
     type: "search",
     className: "search-input",
-    placeholder: "Search lectures or lecturers",
+    placeholder: "Search all lectures or lecturers",
     value: searchTerm,
     onChange: e => {
       hasInteractedFilterRef.current = true;
@@ -1260,7 +1380,7 @@ function App() {
     "aria-label": viewMode === 'systems' ? 'Blocks' : 'Lecturers'
   }, /*#__PURE__*/React.createElement("div", {
     className: "sidebar-heading"
-  }, activeCollection.sidebarHeading), /*#__PURE__*/React.createElement("div", {
+  }, sidebarHeading), /*#__PURE__*/React.createElement("div", {
     className: "mobile-jump-wrap"
   }, /*#__PURE__*/React.createElement("label", {
     htmlFor: "mobile-jump-select",
@@ -1273,14 +1393,12 @@ function App() {
   }, /*#__PURE__*/React.createElement("option", {
     value: "",
     disabled: true
-  }, activeCollection.jumpPlaceholder), (visibleGroups.length > 0 ? visibleGroups : activeCollection.groups).map(group => /*#__PURE__*/React.createElement("option", {
+  }, activeCollection.jumpPlaceholder), sidebarGroups.map(group => /*#__PURE__*/React.createElement("option", {
     key: group.id,
     value: group.id
-  }, viewMode === 'systems' && group.number != null ? `${String(group.number).padStart(2, '0')} · ` : '', group.shortTitle, " (", group.coveredCount, "/", group.totalCount, ")")))), /*#__PURE__*/React.createElement("ol", {
+  }, group.groupContext ? `${group.groupContext} · ` : viewMode === 'systems' && group.number != null ? `${String(group.number).padStart(2, '0')} · ` : '', group.shortTitle, " (", isGlobalSearch ? group.visibleItems.length : `${group.coveredCount}/${group.totalCount}`, ")")))), /*#__PURE__*/React.createElement("ol", {
     className: "sidebar-list"
-  }, activeCollection.groups.map(group => {
-    const isVisible = !hasActiveFilter || visibleGroups.some(vg => vg.id === group.id);
-    if (!isVisible) return null;
+  }, sidebarGroups.map(group => {
     const isActive = activeAnchorId === group.id;
     return /*#__PURE__*/React.createElement("li", {
       key: group.id
@@ -1298,17 +1416,17 @@ function App() {
       className: "sidebar-title"
     }, group.shortTitle), /*#__PURE__*/React.createElement("span", {
       className: "sidebar-ratio"
-    }, group.coveredCount, "/", group.totalCount)));
+    }, isGlobalSearch ? group.visibleItems.length : `${group.coveredCount}/${group.totalCount}`)));
   })), /*#__PURE__*/React.createElement("div", {
     className: "coverage-box"
   }, /*#__PURE__*/React.createElement("p", {
     className: "coverage-text"
-  }, /*#__PURE__*/React.createElement("strong", null, activeCollection.coveredCount, " of ", activeCollection.totalCount), " lectures have notes"), /*#__PURE__*/React.createElement("div", {
+  }, /*#__PURE__*/React.createElement("strong", null, covCovered, " of ", covTotal), " ", isGlobalSearch ? 'matching lectures have notes' : 'lectures have notes'), /*#__PURE__*/React.createElement("div", {
     className: "coverage-track",
     role: "progressbar",
-    "aria-valuenow": activeCollection.coveredCount,
+    "aria-valuenow": covCovered,
     "aria-valuemin": 0,
-    "aria-valuemax": activeCollection.totalCount,
+    "aria-valuemax": covTotal,
     "aria-label": "Notes coverage"
   }, /*#__PURE__*/React.createElement("div", {
     className: "coverage-fill",
@@ -1321,7 +1439,20 @@ function App() {
     type: "button",
     className: "inline-link",
     onClick: () => setIsRequestOpen(true)
-  }, "Send them in.")))), /*#__PURE__*/React.createElement("main", {
+  }, "Send them in."))), showLegend && /*#__PURE__*/React.createElement("div", {
+    className: "sidebar-legend",
+    "aria-label": "Subject color key"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "sidebar-heading"
+  }, "Subjects"), /*#__PURE__*/React.createElement("ul", {
+    className: "sidebar-legend-list"
+  }, activeLegendSubjects.map(subj => /*#__PURE__*/React.createElement("li", {
+    key: subj.key,
+    className: "sidebar-legend-item"
+  }, /*#__PURE__*/React.createElement("span", {
+    className: `legend-swatch ${subj.key}`,
+    "aria-hidden": "true"
+  }), /*#__PURE__*/React.createElement("span", null, subj.display)))))), /*#__PURE__*/React.createElement("main", {
     id: "lectures-main",
     className: "index-col"
   }, /*#__PURE__*/React.createElement("div", {
@@ -1332,13 +1463,9 @@ function App() {
     className: "eyebrow-row"
   }, /*#__PURE__*/React.createElement("span", {
     className: "part-eyebrow"
-  }, activeCollection.eyebrow), /*#__PURE__*/React.createElement("div", {
+  }, isGlobalSearch ? 'Search results' : activeCollection.eyebrow), /*#__PURE__*/React.createElement("div", {
     className: "utility-links"
   }, /*#__PURE__*/React.createElement("button", {
-    type: "button",
-    className: "util-link",
-    onClick: handleToggleViewMode
-  }, viewMode === 'systems' ? 'Browse by subject' : 'Browse by system'), /*#__PURE__*/React.createElement("button", {
     type: "button",
     className: "util-link",
     onClick: () => setIsChangelogOpen(true)
@@ -1356,8 +1483,14 @@ function App() {
     }
   }, "Classic view"))), /*#__PURE__*/React.createElement("h1", {
     className: "part-title"
-  }, activeCollection.title), (() => {
-    const leadText = /*#__PURE__*/React.createElement("p", {
+  }, isGlobalSearch ? `Results for “${queryTrimmed}”` : activeCollection.title), (() => {
+    const leadText = isGlobalSearch ? /*#__PURE__*/React.createElement("p", {
+      className: "part-lead"
+    }, visibleLecturesCount, " ", visibleLecturesCount === 1 ? 'lecture' : 'lectures', " across ", visibleGroups.length, ' ', visibleGroups.length === 1 ? activeCollection.groupSingular : activeCollection.groupPlural, ' · ', /*#__PURE__*/React.createElement("button", {
+      type: "button",
+      className: "inline-link",
+      onClick: handleClearSearch
+    }, "Clear search")) : /*#__PURE__*/React.createElement("p", {
       className: "part-lead"
     }, activeCollection.totalCount, " lectures \xB7 ", activeCollection.groups.length, ' ', activeCollection.groups.length === 1 ? activeCollection.groupSingular : activeCollection.groupPlural);
     const filterChecks = /*#__PURE__*/React.createElement("div", {
@@ -1381,28 +1514,14 @@ function App() {
         setWithNotesOnly(e.target.checked);
       }
     }), /*#__PURE__*/React.createElement("span", null, "With notes only")));
-    if (viewMode === 'systems') {
-      return /*#__PURE__*/React.createElement(React.Fragment, null, leadText, /*#__PURE__*/React.createElement("div", {
-        className: "legend-bar"
-      }, /*#__PURE__*/React.createElement("div", {
-        className: "legend-items",
-        "aria-label": "Subjects"
-      }, activeCollection.legendSubjects.map(subj => /*#__PURE__*/React.createElement("span", {
-        key: subj.key,
-        className: "legend-item"
-      }, /*#__PURE__*/React.createElement("span", {
-        className: `legend-swatch ${subj.key}`,
-        "aria-hidden": "true"
-      }), /*#__PURE__*/React.createElement("span", null, subj.display)))), filterChecks));
-    }
     return /*#__PURE__*/React.createElement("div", {
       className: "subject-meta-bar"
     }, leadText, filterChecks);
   })(), /*#__PURE__*/React.createElement("div", {
-    key: `${viewMode}-${viewMode === 'systems' ? activePart : activeSubject}`
+    key: isGlobalSearch ? `search-${viewMode}` : `${viewMode}-${viewMode === 'systems' ? activePart : activeSubject}`
   }, visibleGroups.length === 0 ? /*#__PURE__*/React.createElement("div", {
     className: "empty-state"
-  }, queryTrimmed ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("p", null, "No lectures match \u201C", queryTrimmed, "\u201D."), /*#__PURE__*/React.createElement("button", {
+  }, queryTrimmed ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("p", null, "No lectures match \u201C", queryTrimmed, "\u201D across the archive."), /*#__PURE__*/React.createElement("button", {
     type: "button",
     className: "inline-link",
     onClick: handleClearSearch
@@ -1428,7 +1547,9 @@ function App() {
     }, String(group.number ?? '').padStart(2, '0')), /*#__PURE__*/React.createElement("h2", {
       id: headingId,
       className: "block-title"
-    }, group.title), /*#__PURE__*/React.createElement("span", {
+    }, group.title), group.groupContext && /*#__PURE__*/React.createElement("span", {
+      className: "block-context"
+    }, group.groupContext), /*#__PURE__*/React.createElement("span", {
       className: "block-count"
     }, group.coveredCount, " of ", group.totalCount, " with notes")), /*#__PURE__*/React.createElement("ul", {
       className: "lecture-list"
@@ -1443,17 +1564,18 @@ function App() {
       const hasG = isValidHttpUrl(topic.gdoc);
       const hasN = isValidHttpUrl(topic.nlm);
       const isPinned = bookmarkedIds.has(topic.id);
+      const showSubjectColors = viewMode === 'systems' || isGlobalSearch;
       return /*#__PURE__*/React.createElement("li", {
         key: topic.id,
         className: `lecture-row ${hasNotes ? '' : 'no-notes'}`,
-        "data-row-subj": viewMode === 'systems' ? subjectKey : undefined
+        "data-row-subj": showSubjectColors ? subjectKey : undefined
       }, /*#__PURE__*/React.createElement("div", {
         className: "lecture-text"
       }, /*#__PURE__*/React.createElement("span", {
         className: "lecture-title"
-      }, highlightText(topic.title, debouncedSearch)), /*#__PURE__*/React.createElement("span", {
+      }, highlightText(topic.title, debouncedSearch)), (viewMode === 'systems' || isGlobalSearch) && /*#__PURE__*/React.createElement("span", {
         className: "lecture-meta"
-      }, highlightText(instructor, debouncedSearch), viewMode === 'systems' && /*#__PURE__*/React.createElement("span", {
+      }, highlightText(instructor, debouncedSearch), isGlobalSearch && viewMode === 'subjects' ? /*#__PURE__*/React.createElement(React.Fragment, null, " \xB7 ", subjectDisplay) : viewMode === 'systems' && /*#__PURE__*/React.createElement("span", {
         className: "sr-only"
       }, " \u2014 ", subjectDisplay))), /*#__PURE__*/React.createElement("div", {
         className: "lecture-actions"
