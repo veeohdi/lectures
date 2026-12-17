@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+    <!-- Google Analytics -->
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-NS9SJB508C"></script>
+    <script>
+      window.dataLayer = window.dataLayer || [];
+      function gtag(){dataLayer.push(arguments);}
+      gtag('js', new Date());
+      gtag('config', 'G-NS9SJB508C');
+    </script>
+
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="MedVault — A beautifully curated archive of medical lecture notes for Pathology, Pharmacology, Haematology and Microbiology. Instant access to Google Docs and NotebookLM.">
+    <meta name="theme-color" content="#08080f">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="MedVault">
+    <title>MedVault — Lecture Archive (Classic)</title>
+
+    <link rel="manifest" href="manifest.json">
+    <link rel="icon" type="image/svg+xml" href="icons/icon.svg">
+    <link rel="apple-touch-icon" href="icons/icon-192.png">
+
+    <link rel="stylesheet" href="classic.css?v=1">
+
+    <!-- Theme: apply saved preference before render to prevent flash -->
+    <script>
+      (function() {
+        var saved = null;
+        try {
+          saved = localStorage.getItem('medvault-theme');
+        } catch (e) {}
+        if (saved === 'light') {
+          document.documentElement.setAttribute('data-theme', 'light');
+          document.querySelector('meta[name="theme-color"]').setAttribute('content', '#d8dce6');
+        } else {
+          document.documentElement.setAttribute('data-theme', 'dark');
+          document.querySelector('meta[name="theme-color"]').setAttribute('content', '#08080f');
+        }
+      })();
+    </script>
+</head>
+<body>
+    <!-- Animated mesh background -->
+    <div class="mesh-bg" aria-hidden="true">
+      <canvas id="constellation-canvas"></canvas>
+    </div>
+    <div class="noise-overlay" aria-hidden="true"></div>
+
+    <div id="root"></div>
+
+    <script crossorigin src="https://unpkg.com/react@18.3.1/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/framer-motion@10.16.4/dist/framer-motion.js"></script>
+
+    <script src="constellation.js?v=13"></script>
+    <script src="data.js?v=19"></script>
+    <script src="studyBlocks.js?v=2"></script>
+    <script src="classic.js?v=1"></script>
+    <script>
+      if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+        window.addEventListener('load', function () {
+          navigator.serviceWorker.register('./sw.js').catch(function () {});
+        });
+      }
+    </script>
+</body>
+</html>
