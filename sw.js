@@ -1,12 +1,12 @@
-const CACHE_NAME = 'medvault-cache-v1';
+const CACHE_NAME = 'medvault-cache-v2';
 
 const CORE_ASSETS = [
   './',
   './index.html',
-  './styles.css?v=27',
+  './styles.css?v=28',
   './data.js?v=19',
-  './studyBlocks.js?v=1',
-  './app.js?v=22',
+  './studyBlocks.js?v=2',
+  './app.js?v=23',
   './manifest.json',
   './icons/icon.svg',
   './icons/icon-192.png',
@@ -16,7 +16,6 @@ const CORE_ASSETS = [
 const CDN_ASSETS = [
   'https://unpkg.com/react@18.3.1/umd/react.production.min.js',
   'https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js',
-  'https://unpkg.com/framer-motion@10.16.4/dist/framer-motion.js',
 ];
 
 const BYPASS_HOSTS = new Set([

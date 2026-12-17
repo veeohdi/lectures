@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="dark">
+<html lang="en">
 <head>
     <!-- Google Analytics -->
     <script async src="https://www.googletagmanager.com/gtag/js?id=G-NS9SJB508C"></script>
@@ -13,7 +13,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="description" content="MedVault — Curated archive of medical lecture notes for Pathology, Pharmacology, Haematology and Microbiology.">
-    <meta name="theme-color" content="#101113">
+    <meta name="theme-color" content="#F6F5F1">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-title" content="MedVault">
     <title>MedVault — Lecture Archive</title>
@@ -24,24 +24,25 @@
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;1,6..72,500&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;500;700;800&display=swap" rel="stylesheet">
 
-    <link rel="stylesheet" href="styles.css?v=27">
+    <link rel="stylesheet" href="styles.css?v=28">
 
-    <!-- Theme: apply saved preference before render to prevent flash -->
+    <!-- Theme: follow system preference or manual override before render -->
     <script>
       (function() {
         var saved = null;
         try {
           saved = localStorage.getItem('medvault-theme');
         } catch (e) {}
-        if (saved === 'light') {
-          document.documentElement.setAttribute('data-theme', 'light');
-          document.querySelector('meta[name="theme-color"]').setAttribute('content', '#f7f6f2');
-        } else {
-          document.documentElement.setAttribute('data-theme', 'dark');
-          document.querySelector('meta[name="theme-color"]').setAttribute('content', '#101113');
-        }
+        var prefersDark = false;
+        try {
+          prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+        } catch (e) {}
+        var theme = (saved === 'light' || saved === 'dark') ? saved : (prefersDark ? 'dark' : 'light');
+        document.documentElement.setAttribute('data-theme', theme);
+        var meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) meta.setAttribute('content', theme === 'dark' ? '#15171A' : '#F6F5F1');
       })();
     </script>
 </head>
@@ -50,11 +51,10 @@
 
     <script crossorigin src="https://unpkg.com/react@18.3.1/umd/react.production.min.js"></script>
     <script crossorigin src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
-    <script src="https://unpkg.com/framer-motion@10.16.4/dist/framer-motion.js"></script>
 
     <script src="data.js?v=19"></script>
-    <script src="studyBlocks.js?v=1"></script>
-    <script src="app.js?v=22"></script>
+    <script src="studyBlocks.js?v=2"></script>
+    <script src="app.js?v=23"></script>
     <script>
       if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
         window.addEventListener('load', function () {

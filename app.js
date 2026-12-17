@@ -6,43 +6,25 @@ const {
   useRef,
   useCallback
 } = React;
-const MOTION_PROPS = new Set(['initial', 'animate', 'exit', 'whileInView', 'viewport', 'transition', 'layout', 'layoutId', 'variants', 'whileHover', 'whileTap']);
-const motionFallback = new Proxy({}, {
-  get: (_, tag) => React.forwardRef((props, ref) => {
-    const cleanProps = {
-      ref
-    };
-    for (const k in props) {
-      if (!MOTION_PROPS.has(k)) cleanProps[k] = props[k];
-    }
-    return React.createElement(tag, cleanProps);
-  })
-});
-const {
-  motion,
-  AnimatePresence
-} = window.Motion || {
-  motion: motionFallback,
-  AnimatePresence: ({
-    children
-  }) => children
-};
 
-/* ─── HELPERS ─── */
+/* ─── STORAGE & VALIDATION HELPERS ─── */
 const CUSTOM_LINKS_STORAGE_KEY = 'medvault-custom-links';
 const BOOKMARKS_STORAGE_KEY = 'medvault-bookmarks';
-function loadInitialBookmarks() {
+const VIEW_MODE_STORAGE_KEY = 'medvault-view-mode';
+const THEME_STORAGE_KEY = 'medvault-theme';
+function safeGetStorage(key) {
   try {
-    const raw = safeGetStorage(BOOKMARKS_STORAGE_KEY);
-    if (!raw) return new Set();
-    const parsed = JSON.parse(raw);
-    if (Array.isArray(parsed)) {
-      return new Set(parsed.filter(id => typeof id === 'string'));
-    }
+    return localStorage.getItem(key);
   } catch {
-    // Ignore malformed bookmarks
+    return null;
   }
-  return new Set();
+}
+function safeSetStorage(key, value) {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // Ignore storage errors in restricted contexts
+  }
 }
 function isValidHttpUrl(value) {
   if (typeof value !== 'string') return false;
@@ -58,6 +40,9 @@ function isValidHttpUrl(value) {
     return false;
   }
 }
+function topicHasNotes(topic) {
+  return isValidHttpUrl(topic.gdoc) || isValidHttpUrl(topic.nlm);
+}
 function fuzzyMatch(text, query) {
   if (!query) return true;
   const hay = text.toLowerCase();
@@ -69,19 +54,31 @@ function fuzzyMatch(text, query) {
   }
   return qi === needle.length;
 }
-function safeGetStorage(key) {
-  try {
-    return localStorage.getItem(key);
-  } catch {
-    return null;
+function highlightText(text, query) {
+  const q = (query || '').trim();
+  if (!q || !text) return text;
+  const lowerText = text.toLowerCase();
+  const lowerQuery = q.toLowerCase();
+  if (!lowerText.includes(lowerQuery)) return text;
+  const parts = [];
+  let start = 0;
+  let matchIdx = lowerText.indexOf(lowerQuery, start);
+  let keyIdx = 0;
+  while (matchIdx !== -1) {
+    if (matchIdx > start) {
+      parts.push(text.slice(start, matchIdx));
+    }
+    parts.push(/*#__PURE__*/React.createElement("mark", {
+      key: `m-${keyIdx++}`,
+      className: "search-mark"
+    }, text.slice(matchIdx, matchIdx + q.length)));
+    start = matchIdx + q.length;
+    matchIdx = lowerText.indexOf(lowerQuery, start);
   }
-}
-function safeSetStorage(key, value) {
-  try {
-    localStorage.setItem(key, value);
-  } catch {
-    // Ignore storage errors in restricted contexts
+  if (start < text.length) {
+    parts.push(text.slice(start));
   }
+  return parts;
 }
 function loadInitialLectureData() {
   const base = typeof initialData !== 'undefined' ? initialData : [];
@@ -118,13 +115,67 @@ function loadInitialLectureData() {
     }))
   }));
 }
+function loadInitialBookmarks() {
+  try {
+    const raw = safeGetStorage(BOOKMARKS_STORAGE_KEY);
+    if (!raw) return new Set();
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed)) {
+      return new Set(parsed.filter(id => typeof id === 'string'));
+    }
+  } catch {
+    // Ignore malformed bookmarks
+  }
+  return new Set();
+}
+function prefersReducedMotion() {
+  try {
+    return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  } catch {
+    return false;
+  }
+}
+
+/* ─── SUBJECT METADATA ─── */
+const SUBJECT_META = {
+  "Anatomical Pathology": {
+    key: "ap",
+    navLabel: "Anatomical",
+    display: "Anatomical pathology"
+  },
+  "Chemical Pathology": {
+    key: "cp",
+    navLabel: "Chemical",
+    display: "Chemical pathology"
+  },
+  "Haematology": {
+    key: "haem",
+    navLabel: "Haematology",
+    display: "Haematology"
+  },
+  "Medical Microbiology": {
+    key: "micro",
+    navLabel: "Microbiology",
+    display: "Medical microbiology"
+  },
+  "Pharmacology": {
+    key: "pharm",
+    navLabel: "Pharmacology",
+    display: "Pharmacology"
+  }
+};
+const getSubjectMeta = name => SUBJECT_META[name] || {
+  key: "ap",
+  navLabel: name,
+  display: name
+};
+const makeSectionAnchor = (subject, instructor) => 'sec-' + (subject + '-' + instructor).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
 /* ─── SVG ICONS ─── */
 const Icon = ({
   children,
-  size = 24,
+  size = 16,
   className = "",
-  style,
   fill = "none"
 }) => /*#__PURE__*/React.createElement("svg", {
   xmlns: "http://www.w3.org/2000/svg",
@@ -133,11 +184,11 @@ const Icon = ({
   viewBox: "0 0 24 24",
   fill: fill,
   stroke: "currentColor",
-  strokeWidth: "1.8",
+  strokeWidth: "2",
   strokeLinecap: "round",
   strokeLinejoin: "round",
   className: className,
-  style: style
+  "aria-hidden": "true"
 }, children);
 const IconSearch = p => /*#__PURE__*/React.createElement(Icon, p, /*#__PURE__*/React.createElement("circle", {
   cx: "11",
@@ -148,52 +199,6 @@ const IconSearch = p => /*#__PURE__*/React.createElement(Icon, p, /*#__PURE__*/R
   y1: "21",
   x2: "16.65",
   y2: "16.65"
-}));
-const IconFileText = p => /*#__PURE__*/React.createElement(Icon, p, /*#__PURE__*/React.createElement("path", {
-  d: "M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"
-}), /*#__PURE__*/React.createElement("polyline", {
-  points: "14 2 14 8 20 8"
-}), /*#__PURE__*/React.createElement("line", {
-  x1: "16",
-  y1: "13",
-  x2: "8",
-  y2: "13"
-}), /*#__PURE__*/React.createElement("line", {
-  x1: "16",
-  y1: "17",
-  x2: "8",
-  y2: "17"
-}), /*#__PURE__*/React.createElement("line", {
-  x1: "10",
-  y1: "9",
-  x2: "8",
-  y2: "9"
-}));
-const IconBookOpen = p => /*#__PURE__*/React.createElement(Icon, p, /*#__PURE__*/React.createElement("path", {
-  d: "M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"
-}), /*#__PURE__*/React.createElement("path", {
-  d: "M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"
-}));
-const IconPlus = p => /*#__PURE__*/React.createElement(Icon, p, /*#__PURE__*/React.createElement("line", {
-  x1: "12",
-  y1: "5",
-  x2: "12",
-  y2: "19"
-}), /*#__PURE__*/React.createElement("line", {
-  x1: "5",
-  y1: "12",
-  x2: "19",
-  y2: "12"
-}));
-const IconExternalLink = p => /*#__PURE__*/React.createElement(Icon, p, /*#__PURE__*/React.createElement("path", {
-  d: "M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"
-}), /*#__PURE__*/React.createElement("polyline", {
-  points: "15 3 21 3 21 9"
-}), /*#__PURE__*/React.createElement("line", {
-  x1: "10",
-  y1: "14",
-  x2: "21",
-  y2: "3"
 }));
 const IconX = p => /*#__PURE__*/React.createElement(Icon, p, /*#__PURE__*/React.createElement("line", {
   x1: "18",
@@ -206,49 +211,13 @@ const IconX = p => /*#__PURE__*/React.createElement(Icon, p, /*#__PURE__*/React.
   x2: "18",
   y2: "18"
 }));
-const IconCopy = p => /*#__PURE__*/React.createElement(Icon, p, /*#__PURE__*/React.createElement("rect", {
-  x: "9",
-  y: "9",
-  width: "13",
-  height: "13",
-  rx: "2",
-  ry: "2"
-}), /*#__PURE__*/React.createElement("path", {
-  d: "M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"
-}));
-const IconCheck = p => /*#__PURE__*/React.createElement(Icon, p, /*#__PURE__*/React.createElement("polyline", {
-  points: "20 6 9 17 4 12"
-}));
-const IconSun = p => /*#__PURE__*/React.createElement(Icon, p, /*#__PURE__*/React.createElement("circle", {
-  cx: "12",
-  cy: "12",
-  r: "4"
-}), /*#__PURE__*/React.createElement("path", {
-  d: "M12 2v2"
-}), /*#__PURE__*/React.createElement("path", {
-  d: "M12 20v2"
-}), /*#__PURE__*/React.createElement("path", {
-  d: "m4.93 4.93 1.41 1.41"
-}), /*#__PURE__*/React.createElement("path", {
-  d: "m17.66 17.66 1.41 1.41"
-}), /*#__PURE__*/React.createElement("path", {
-  d: "M2 12h2"
-}), /*#__PURE__*/React.createElement("path", {
-  d: "M20 12h2"
-}), /*#__PURE__*/React.createElement("path", {
-  d: "m6.34 17.66-1.41 1.41"
-}), /*#__PURE__*/React.createElement("path", {
-  d: "m19.07 4.93-1.41 1.41"
-}));
-const IconMoon = p => /*#__PURE__*/React.createElement(Icon, p, /*#__PURE__*/React.createElement("path", {
-  d: "M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"
-}));
-const IconLayers = p => /*#__PURE__*/React.createElement(Icon, p, /*#__PURE__*/React.createElement("polygon", {
-  points: "12 2 2 7 12 12 22 7 12 2"
+const IconArrowUp = p => /*#__PURE__*/React.createElement(Icon, p, /*#__PURE__*/React.createElement("line", {
+  x1: "12",
+  y1: "19",
+  x2: "12",
+  y2: "5"
 }), /*#__PURE__*/React.createElement("polyline", {
-  points: "2 17 12 22 22 17"
-}), /*#__PURE__*/React.createElement("polyline", {
-  points: "2 12 12 17 22 12"
+  points: "5 12 12 5 19 12"
 }));
 const IconBookmark = ({
   filled,
@@ -258,59 +227,40 @@ const IconBookmark = ({
 }), /*#__PURE__*/React.createElement("path", {
   d: "m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"
 }));
-const IconChevronDown = p => /*#__PURE__*/React.createElement(Icon, p, /*#__PURE__*/React.createElement("polyline", {
-  points: "6 9 12 15 18 9"
-}));
-const IconArrowUp = p => /*#__PURE__*/React.createElement(Icon, p, /*#__PURE__*/React.createElement("line", {
-  x1: "12",
-  y1: "19",
-  x2: "12",
-  y2: "5"
-}), /*#__PURE__*/React.createElement("polyline", {
-  points: "5 12 12 5 19 12"
-}));
 
-/* ─── SUBJECT METADATA ─── */
-const SUBJECT_META = {
-  "Anatomical Pathology": {
-    key: "pathology",
-    short: "AP"
-  },
-  "Chemical Pathology": {
-    key: "chemistry",
-    short: "CP"
-  },
-  "Haematology": {
-    key: "haematology",
-    short: "Haem"
-  },
-  "Medical Microbiology": {
-    key: "microbiology",
-    short: "Micro"
-  },
-  "Pharmacology": {
-    key: "pharmacology",
-    short: "Pharm"
-  }
-};
-const getSubjectMeta = name => SUBJECT_META[name] || {
-  key: "pathology",
-  short: name
-};
-const makeSectionAnchor = (subject, instructor) => 'sec-' + (subject + '-' + instructor).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-
-/* ─── THEME HOOK ─── */
+/* ─── THEME HOOK (System preference + manual override) ─── */
 function useTheme() {
   const [theme, setTheme] = useState(() => {
-    return document.documentElement.getAttribute('data-theme') || 'dark';
+    return document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
   });
+  useEffect(() => {
+    let mq;
+    try {
+      mq = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)');
+    } catch {
+      mq = null;
+    }
+    if (!mq || !mq.addEventListener) return;
+    const onSystemChange = e => {
+      const saved = safeGetStorage(THEME_STORAGE_KEY);
+      if (saved === 'light' || saved === 'dark') return;
+      const next = e.matches ? 'dark' : 'light';
+      setTheme(next);
+      document.documentElement.setAttribute('data-theme', next);
+      document.querySelector('meta[name="theme-color"]')?.setAttribute('content', next === 'dark' ? '#15171A' : '#F6F5F1');
+    };
+    mq.addEventListener('change', onSystemChange);
+    return () => mq.removeEventListener('change', onSystemChange);
+  }, []);
   const toggle = useCallback(() => {
-    const next = theme === 'light' ? 'dark' : 'light';
-    setTheme(next);
-    document.documentElement.setAttribute('data-theme', next);
-    safeSetStorage('medvault-theme', next);
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', next === 'dark' ? '#101113' : '#f7f6f2');
-  }, [theme]);
+    setTheme(prev => {
+      const next = prev === 'light' ? 'dark' : 'light';
+      document.documentElement.setAttribute('data-theme', next);
+      safeSetStorage(THEME_STORAGE_KEY, next);
+      document.querySelector('meta[name="theme-color"]')?.setAttribute('content', next === 'dark' ? '#15171A' : '#F6F5F1');
+      return next;
+    });
+  }, []);
   return {
     theme,
     toggle
@@ -355,15 +305,7 @@ function useEasterEggs() {
       clickCountRef.current = 0;
     }, 2000);
   }, []);
-  useEffect(() => {
-    return () => clearTimeout(clickTimeout.current);
-  }, []);
-  useEffect(() => {
-    if (easterEggFound) {
-      document.body.classList.add('easter-egg');
-      if (navigator.vibrate) navigator.vibrate([100, 50, 100]);
-    }
-  }, [easterEggFound]);
+  useEffect(() => () => clearTimeout(clickTimeout.current), []);
   return {
     easterEggFound,
     setEasterEggFound,
@@ -371,7 +313,7 @@ function useEasterEggs() {
   };
 }
 
-/* ─── EASTER EGG MODAL ─── */
+/* ─── MODALS ─── */
 function EasterEggModal({
   onClose
 }) {
@@ -380,9 +322,7 @@ function EasterEggModal({
   const [isSent, setIsSent] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const closeTimer = useRef(null);
-  useEffect(() => {
-    return () => clearTimeout(closeTimer.current);
-  }, []);
+  useEffect(() => () => clearTimeout(closeTimer.current), []);
   const handleSubmit = async e => {
     e.preventDefault();
     if (isSubmitting || isSent) return;
@@ -412,37 +352,13 @@ function EasterEggModal({
       setIsSubmitting(false);
     }
   };
-  return /*#__PURE__*/React.createElement(motion.div, {
-    initial: {
-      opacity: 0
-    },
-    animate: {
-      opacity: 1
-    },
-    exit: {
-      opacity: 0
-    },
+  return /*#__PURE__*/React.createElement("div", {
     className: "modal-overlay",
     onClick: e => e.target === e.currentTarget && onClose()
-  }, /*#__PURE__*/React.createElement(motion.div, {
+  }, /*#__PURE__*/React.createElement("div", {
     role: "dialog",
     "aria-modal": "true",
     "aria-labelledby": "easter-egg-title",
-    initial: {
-      scale: 0.97,
-      y: 8
-    },
-    animate: {
-      scale: 1,
-      y: 0
-    },
-    exit: {
-      scale: 0.97,
-      y: 8
-    },
-    transition: {
-      duration: 0.16
-    },
     className: "modal-panel"
   }, /*#__PURE__*/React.createElement("div", {
     className: "modal-header"
@@ -455,7 +371,7 @@ function EasterEggModal({
     onClick: onClose,
     "aria-label": "Close"
   }, /*#__PURE__*/React.createElement(IconX, {
-    size: 15
+    size: 16
   }))), /*#__PURE__*/React.createElement("div", {
     className: "modal-body"
   }, /*#__PURE__*/React.createElement("p", {
@@ -480,7 +396,7 @@ function EasterEggModal({
     className: "modal-actions"
   }, /*#__PURE__*/React.createElement("button", {
     type: "button",
-    className: "btn btn-ghost",
+    className: "btn",
     onClick: onClose,
     disabled: isSubmitting
   }, "Close"), /*#__PURE__*/React.createElement("button", {
@@ -489,8 +405,6 @@ function EasterEggModal({
     disabled: isSubmitting || isSent
   }, isSent ? 'Sent' : isSubmitting ? 'Sending…' : 'Send note'))))));
 }
-
-/* ─── REQUEST UPDATE MODAL ─── */
 function RequestUpdateModal({
   onClose,
   showToast
@@ -502,9 +416,7 @@ function RequestUpdateModal({
   const [isSent, setIsSent] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const closeTimer = useRef(null);
-  useEffect(() => {
-    return () => clearTimeout(closeTimer.current);
-  }, []);
+  useEffect(() => () => clearTimeout(closeTimer.current), []);
   const reqTypes = [{
     value: 'new_topic',
     label: 'New topic'
@@ -545,82 +457,52 @@ function RequestUpdateModal({
         showToast('Request submitted');
         closeTimer.current = setTimeout(() => onClose(), 1200);
       } else {
-        setErrorMsg('Error — please try again.');
+        setErrorMsg('Could not submit request. Please try again.');
       }
     } catch {
-      setErrorMsg('Error — please try again.');
+      setErrorMsg('Network error. Please try again.');
     } finally {
       setIsSubmitting(false);
     }
   };
-  return /*#__PURE__*/React.createElement(motion.div, {
-    initial: {
-      opacity: 0
-    },
-    animate: {
-      opacity: 1
-    },
-    exit: {
-      opacity: 0
-    },
+  return /*#__PURE__*/React.createElement("div", {
     className: "modal-overlay",
     onClick: e => e.target === e.currentTarget && onClose()
-  }, /*#__PURE__*/React.createElement(motion.div, {
+  }, /*#__PURE__*/React.createElement("div", {
     role: "dialog",
     "aria-modal": "true",
     "aria-labelledby": "request-modal-title",
-    initial: {
-      scale: 0.97,
-      y: 8
-    },
-    animate: {
-      scale: 1,
-      y: 0
-    },
-    exit: {
-      scale: 0.97,
-      y: 8
-    },
-    transition: {
-      duration: 0.16
-    },
-    className: "modal-panel wide"
+    className: "modal-panel"
   }, /*#__PURE__*/React.createElement("div", {
     className: "modal-header"
   }, /*#__PURE__*/React.createElement("h2", {
     id: "request-modal-title",
     className: "modal-title"
-  }, "Request an Update"), /*#__PURE__*/React.createElement("button", {
+  }, "Send lecture notes or feedback"), /*#__PURE__*/React.createElement("button", {
     type: "button",
     className: "modal-close",
     onClick: onClose,
     "aria-label": "Close"
   }, /*#__PURE__*/React.createElement(IconX, {
-    size: 15
+    size: 16
   }))), /*#__PURE__*/React.createElement("div", {
     className: "modal-body"
   }, isSent ? /*#__PURE__*/React.createElement("div", {
     className: "request-success"
-  }, /*#__PURE__*/React.createElement("div", {
-    className: "request-success-mark"
-  }, /*#__PURE__*/React.createElement(IconCheck, {
-    size: 20
-  })), /*#__PURE__*/React.createElement("h3", {
+  }, /*#__PURE__*/React.createElement("h3", {
     className: "request-success-title"
   }, "Request received"), /*#__PURE__*/React.createElement("p", {
     className: "request-success-text"
   }, "Thank you \u2014 we will review it and update the archive.")) : /*#__PURE__*/React.createElement("form", {
     onSubmit: handleSubmit,
-    className: "request-form"
+    className: "modal-stack"
   }, /*#__PURE__*/React.createElement("p", {
     className: "modal-desc"
-  }, "Missing a lecture, slide link, or NotebookLM summary? Let us know below."), /*#__PURE__*/React.createElement("div", {
-    className: "request-field"
-  }, /*#__PURE__*/React.createElement("label", {
-    className: "request-label",
+  }, "Have notes for a missing lecture, a NotebookLM link, or a correction? Share the details below."), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("label", {
+    className: "field-label",
     htmlFor: "req-name"
   }, "Your name ", /*#__PURE__*/React.createElement("span", {
-    className: "request-optional"
+    className: "field-optional"
   }, "(optional)")), /*#__PURE__*/React.createElement("input", {
     id: "req-name",
     type: "text",
@@ -629,10 +511,8 @@ function RequestUpdateModal({
     value: name,
     onChange: e => setName(e.target.value),
     disabled: isSubmitting
-  })), /*#__PURE__*/React.createElement("div", {
-    className: "request-field"
-  }, /*#__PURE__*/React.createElement("label", {
-    className: "request-label"
+  })), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("span", {
+    className: "field-label"
   }, "Category"), /*#__PURE__*/React.createElement("div", {
     className: "request-type-grid"
   }, reqTypes.map(rt => /*#__PURE__*/React.createElement("button", {
@@ -641,15 +521,13 @@ function RequestUpdateModal({
     className: `request-type-btn ${reqType === rt.value ? 'active' : ''}`,
     onClick: () => setReqType(rt.value),
     disabled: isSubmitting
-  }, rt.label)))), /*#__PURE__*/React.createElement("div", {
-    className: "request-field"
-  }, /*#__PURE__*/React.createElement("label", {
-    className: "request-label",
+  }, rt.label)))), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("label", {
+    className: "field-label",
     htmlFor: "req-message"
-  }, "Details"), /*#__PURE__*/React.createElement("textarea", {
+  }, "Details or URL"), /*#__PURE__*/React.createElement("textarea", {
     id: "req-message",
     className: "request-textarea",
-    placeholder: reqType === 'new_topic' ? 'e.g. "Antifungal drugs" under Pharmacology, Prof. Adu' : reqType === 'update_existing' ? 'e.g. Haematology lecture on Anaemias needs the Google Docs link' : reqType === 'report_issue' ? 'Describe the issue you encountered…' : 'Tell us more…',
+    placeholder: reqType === 'new_topic' ? 'e.g. Haematology — Phlebotomy link: https://…' : 'Share the lecture title, URL, or issue…',
     value: message,
     onChange: e => {
       setMessage(e.target.value);
@@ -664,51 +542,92 @@ function RequestUpdateModal({
     className: "modal-actions"
   }, /*#__PURE__*/React.createElement("button", {
     type: "button",
-    className: "btn btn-ghost",
+    className: "btn",
     onClick: onClose,
     disabled: isSubmitting
   }, "Cancel"), /*#__PURE__*/React.createElement("button", {
     type: "submit",
     className: "btn btn-primary",
     disabled: isSubmitting || !message.trim()
-  }, isSubmitting ? 'Sending…' : 'Submit Request'))))));
+  }, isSubmitting ? 'Sending…' : 'Submit'))))));
+}
+
+/* ─── INITIAL URL STATE PARSER ─── */
+function getInitialUrlState() {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const viewParam = params.get('view');
+    const partParam = params.get('part');
+    const subjParam = params.get('subj');
+    const notesParam = params.get('notes');
+    const pinnedParam = params.get('pinned');
+    const qParam = params.get('q') || '';
+    let initialView = 'systems';
+    if (viewParam === 'subjects' || viewParam === 'systems') {
+      initialView = viewParam;
+    } else if (partParam) {
+      initialView = 'systems';
+    } else if (subjParam) {
+      initialView = 'subjects';
+    } else {
+      const savedView = safeGetStorage(VIEW_MODE_STORAGE_KEY);
+      if (savedView === 'subjects' || savedView === 'systems') {
+        initialView = savedView;
+      }
+    }
+    let initialPart = 'part-1';
+    if (partParam && /^[1-4]$/.test(partParam)) {
+      initialPart = `part-${partParam}`;
+    } else if (partParam && /^part-[1-4]$/.test(partParam)) {
+      initialPart = partParam;
+    }
+    const baseData = typeof initialData !== 'undefined' ? initialData : [];
+    let initialSubject = baseData[0]?.subject || 'Anatomical Pathology';
+    if (subjParam) {
+      const found = baseData.find(s => getSubjectMeta(s.subject).key === subjParam || s.subject === subjParam);
+      if (found) initialSubject = found.subject;
+    }
+    return {
+      viewMode: initialView,
+      activePart: initialPart,
+      activeSubject: initialSubject,
+      withNotesOnly: notesParam === '1',
+      onlyBookmarked: pinnedParam === '1',
+      search: qParam
+    };
+  } catch {
+    return {
+      viewMode: 'systems',
+      activePart: 'part-1',
+      activeSubject: 'Anatomical Pathology',
+      withNotesOnly: false,
+      onlyBookmarked: false,
+      search: ''
+    };
+  }
 }
 
 /* ============================================
    MAIN APP
    ============================================ */
 function App() {
-  const [data, setData] = useState(loadInitialLectureData);
-  const [viewMode, setViewMode] = useState(() => {
-    try {
-      const param = new URLSearchParams(window.location.search).get('view');
-      if (param === 'systems' || param === 'subjects') return param;
-    } catch {
-      // Ignore URLSearchParams errors
-    }
-    const saved = safeGetStorage('medvault-view-mode');
-    return saved === 'systems' ? 'systems' : 'subjects';
-  });
-  const [searchTerm, setSearchTerm] = useState("");
-  const [debouncedSearch, setDebouncedSearch] = useState("");
-  const [activeSubject, setActiveSubject] = useState("All");
-  const [activePart, setActivePart] = useState("All");
+  const initialUrl = useMemo(getInitialUrlState, []);
+  const [data] = useState(loadInitialLectureData);
+  const [viewMode, setViewMode] = useState(initialUrl.viewMode);
+  const [activePart, setActivePart] = useState(initialUrl.activePart);
+  const [activeSubject, setActiveSubject] = useState(initialUrl.activeSubject);
+  const [searchTerm, setSearchTerm] = useState(initialUrl.search);
+  const [debouncedSearch, setDebouncedSearch] = useState(initialUrl.search);
+  const [withNotesOnly, setWithNotesOnly] = useState(initialUrl.withNotesOnly);
   const [bookmarkedIds, setBookmarkedIds] = useState(loadInitialBookmarks);
-  const [onlyBookmarked, setOnlyBookmarked] = useState(false);
-  const [statusFilter, setStatusFilter] = useState('all');
-  const [collapsedGroups, setCollapsedGroups] = useState(() => new Set());
+  const [onlyBookmarked, setOnlyBookmarked] = useState(initialUrl.onlyBookmarked);
+  const [mobileSearchOpen, setMobileSearchOpen] = useState(Boolean(initialUrl.search));
   const [activeAnchorId, setActiveAnchorId] = useState('');
   const [showBackToTop, setShowBackToTop] = useState(false);
-  const [copiedId, setCopiedId] = useState(null);
   const [toast, setToast] = useState({
     visible: false,
     message: ''
   });
-  const [linkModal, setLinkModal] = useState({
-    isOpen: false
-  });
-  const [newUrlInput, setNewUrlInput] = useState("");
-  const [linkError, setLinkError] = useState("");
   const [isChangelogOpen, setIsChangelogOpen] = useState(false);
   const [isRequestOpen, setIsRequestOpen] = useState(false);
   const [apiCommits, setApiCommits] = useState([]);
@@ -717,6 +636,8 @@ function App() {
   const searchRef = useRef(null);
   const sidebarRef = useRef(null);
   const commitsLoadedRef = useRef(false);
+  const toastTimeout = useRef(null);
+  const hasInteractedFilterRef = useRef(false);
   const {
     theme,
     toggle: toggleTheme
@@ -726,8 +647,20 @@ function App() {
     setEasterEggFound,
     handleLogoClick
   } = useEasterEggs();
+  const showToast = useCallback(msg => {
+    setToast({
+      visible: true,
+      message: msg
+    });
+    clearTimeout(toastTimeout.current);
+    toastTimeout.current = setTimeout(() => setToast({
+      visible: false,
+      message: ''
+    }), 2600);
+  }, []);
+  useEffect(() => () => clearTimeout(toastTimeout.current), []);
 
-  // Debounce search
+  // Search debounce (150ms per spec)
   useEffect(() => {
     const timer = setTimeout(() => {
       if (searchTerm.trim().toLowerCase() === 'liquidglass') {
@@ -737,44 +670,72 @@ function App() {
         return;
       }
       setDebouncedSearch(searchTerm);
-    }, 220);
+    }, 150);
     return () => clearTimeout(timer);
   }, [searchTerm, setEasterEggFound]);
-  const closeLinkModal = useCallback(() => {
-    setLinkModal({
-      isOpen: false
-    });
-    setNewUrlInput("");
-    setLinkError("");
-  }, []);
 
-  // Cmd/Ctrl+K and Escape
+  // URL synchronization (?part=1&notes=1&q=haem etc.)
+  useEffect(() => {
+    try {
+      const params = new URLSearchParams();
+      if (viewMode === 'subjects') {
+        params.set('view', 'subjects');
+        params.set('subj', getSubjectMeta(activeSubject).key);
+      } else {
+        const num = activePart.replace('part-', '');
+        if (num && num !== '1') params.set('part', num);
+      }
+      if (withNotesOnly) params.set('notes', '1');
+      if (onlyBookmarked) params.set('pinned', '1');
+      const trimmedQ = debouncedSearch.trim();
+      if (trimmedQ) params.set('q', trimmedQ);
+      const qs = params.toString();
+      const nextUrl = `${window.location.pathname}${qs ? `?${qs}` : ''}${window.location.hash}`;
+      window.history.replaceState(null, '', nextUrl);
+    } catch {
+      // Ignore history errors
+    }
+  }, [viewMode, activePart, activeSubject, withNotesOnly, onlyBookmarked, debouncedSearch]);
+
+  // Keyboard shortcuts: / focuses search, Cmd/Ctrl+K focuses search, Escape closes modal or clears search
   useEffect(() => {
     const handler = e => {
+      const tag = e.target && e.target.tagName ? e.target.tagName.toLowerCase() : '';
+      const isEditingField = tag === 'input' || tag === 'textarea' || tag === 'select' || e.target?.isContentEditable;
+      if (e.key === '/' && !isEditingField && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        e.preventDefault();
+        setMobileSearchOpen(true);
+        requestAnimationFrame(() => searchRef.current?.focus());
+        return;
+      }
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
-        searchRef.current?.focus();
+        setMobileSearchOpen(true);
+        requestAnimationFrame(() => searchRef.current?.focus());
+        return;
       }
       if (e.key === 'Escape') {
-        if (linkModal.isOpen) {
-          closeLinkModal();
-        } else if (isChangelogOpen) {
+        if (isChangelogOpen) {
           setIsChangelogOpen(false);
         } else if (isRequestOpen) {
           setIsRequestOpen(false);
         } else if (easterEggFound) {
           setEasterEggFound(false);
         } else if (document.activeElement === searchRef.current) {
-          setSearchTerm("");
-          searchRef.current?.blur();
+          if (searchTerm) {
+            setSearchTerm("");
+            setDebouncedSearch("");
+          } else {
+            searchRef.current?.blur();
+          }
         }
       }
     };
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
-  }, [linkModal.isOpen, isChangelogOpen, isRequestOpen, easterEggFound, closeLinkModal, setEasterEggFound]);
+  }, [isChangelogOpen, isRequestOpen, easterEggFound, searchTerm, setEasterEggFound]);
 
-  // GitHub commits
+  // GitHub changelog fetch
   useEffect(() => {
     if (!isChangelogOpen || commitsLoadedRef.current) return;
     const controller = new AbortController();
@@ -788,7 +749,7 @@ function App() {
       return r.json();
     }).then(commits => {
       const tag = "[UPDATE]";
-      const fmt = commits.filter(c => c.commit.message.toUpperCase().includes(tag)).slice(0, 5).map(c => ({
+      const fmt = commits.filter(c => c.commit.message.toUpperCase().includes(tag)).slice(0, 6).map(c => ({
         sha: c.sha,
         date: new Date(c.commit.author.date).toLocaleDateString('en-US', {
           year: 'numeric',
@@ -809,146 +770,12 @@ function App() {
     return () => controller.abort();
   }, [isChangelogOpen]);
   const scrollToTop = useCallback(() => {
-    if (window.scrollY > 24) {
+    if (window.scrollY > 16) {
       window.scrollTo({
         top: 0,
-        behavior: 'smooth'
+        behavior: prefersReducedMotion() ? 'auto' : 'smooth'
       });
     }
-  }, []);
-  const handleViewModeChange = useCallback(next => {
-    setViewMode(next);
-    safeSetStorage('medvault-view-mode', next);
-    scrollToTop();
-  }, [scrollToTop]);
-  const handleSelectSubject = useCallback(subj => {
-    setActiveSubject(subj);
-    scrollToTop();
-  }, [scrollToTop]);
-  const handleSelectPart = useCallback(partId => {
-    setActivePart(partId);
-    scrollToTop();
-  }, [scrollToTop]);
-  const hydratedParts = useMemo(() => {
-    const topicMap = new Map();
-    data.forEach((subj, subjectIdx) => {
-      const meta = getSubjectMeta(subj.subject);
-      subj.sections.forEach((sec, sectionIdx) => {
-        sec.topics.forEach(topic => {
-          topicMap.set(topic.id, {
-            topic,
-            subject: subj.subject,
-            subjectKey: meta.key,
-            subjectShort: meta.short,
-            instructor: sec.instructor,
-            subjectIdx,
-            sectionIdx
-          });
-        });
-      });
-    });
-    const assignedIds = new Set();
-    const curriculum = typeof studyCurriculum !== 'undefined' ? studyCurriculum : [];
-    const parts = curriculum.map(part => {
-      let partCount = 0;
-      const blocks = part.blocks.map(block => {
-        const items = [];
-        block.topicIds.forEach(id => {
-          const found = topicMap.get(id);
-          if (found) {
-            assignedIds.add(id);
-            items.push(found);
-          }
-        });
-        partCount += items.length;
-        return {
-          ...block,
-          items
-        };
-      }).filter(block => block.items.length > 0);
-      return {
-        ...part,
-        totalCount: partCount,
-        blocks
-      };
-    }).filter(part => part.blocks.length > 0);
-    const unassignedItems = [];
-    topicMap.forEach((entry, id) => {
-      if (!assignedIds.has(id)) unassignedItems.push(entry);
-    });
-    if (unassignedItems.length > 0) {
-      parts.push({
-        id: 'part-unassigned',
-        title: 'Unassigned Topics',
-        shortTitle: 'Unassigned',
-        accentKey: 'chemistry',
-        totalCount: unassignedItems.length,
-        blocks: [{
-          id: 'block-unassigned',
-          number: null,
-          title: 'Unassigned Topics',
-          items: unassignedItems
-        }]
-      });
-    }
-    return parts;
-  }, [data]);
-  const subjectTotals = useMemo(() => {
-    let all = 0;
-    const bySubject = {};
-    data.forEach(subj => {
-      let count = 0;
-      subj.sections.forEach(sec => {
-        count += sec.topics.length;
-      });
-      bySubject[subj.subject] = count;
-      all += count;
-    });
-    return {
-      all,
-      bySubject
-    };
-  }, [data]);
-  const totalPartsTopics = useMemo(() => hydratedParts.reduce((acc, p) => acc + p.totalCount, 0), [hydratedParts]);
-
-  // Subtle active accent attribute on documentElement
-  useEffect(() => {
-    const root = document.documentElement;
-    if (viewMode === 'systems') {
-      if (activePart === "All") {
-        delete root.dataset.subject;
-      } else {
-        const part = hydratedParts.find(p => p.id === activePart);
-        if (part) root.dataset.subject = part.accentKey;else delete root.dataset.subject;
-      }
-    } else if (activeSubject === "All") {
-      delete root.dataset.subject;
-    } else {
-      const meta = getSubjectMeta(activeSubject);
-      root.dataset.subject = meta.key;
-    }
-    return () => {
-      delete document.documentElement.dataset.subject;
-    };
-  }, [viewMode, activeSubject, activePart, hydratedParts]);
-  const toastTimeout = useRef(null);
-  const copiedTimeout = useRef(null);
-  useEffect(() => {
-    return () => {
-      clearTimeout(toastTimeout.current);
-      clearTimeout(copiedTimeout.current);
-    };
-  }, []);
-  const showToast = useCallback(msg => {
-    setToast({
-      visible: true,
-      message: msg
-    });
-    clearTimeout(toastTimeout.current);
-    toastTimeout.current = setTimeout(() => setToast({
-      visible: false,
-      message: ''
-    }), 2800);
   }, []);
   const toggleBookmark = useCallback(topicId => {
     let added = false;
@@ -965,119 +792,6 @@ function App() {
     });
     showToast(added ? 'Pinned for review' : 'Removed from pinned');
   }, [showToast]);
-  const handleToggleOnlyBookmarked = useCallback(() => {
-    setOnlyBookmarked(prev => {
-      const next = !prev;
-      if (next && bookmarkedIds.size > 0) {
-        if (viewMode === 'subjects' && activeSubject !== 'All') {
-          const activeSubjObj = data.find(s => s.subject === activeSubject);
-          const hasAnyInSubject = activeSubjObj?.sections.some(sec => sec.topics.some(t => bookmarkedIds.has(t.id)));
-          if (!hasAnyInSubject) setActiveSubject('All');
-        } else if (viewMode === 'systems' && activePart !== 'All') {
-          const activePartObj = hydratedParts.find(p => p.id === activePart);
-          const hasAnyInPart = activePartObj?.blocks.some(b => b.items.some(item => bookmarkedIds.has(item.topic.id)));
-          if (!hasAnyInPart) setActivePart('All');
-        }
-      }
-      return next;
-    });
-  }, [bookmarkedIds, viewMode, activeSubject, activePart, data, hydratedParts]);
-  const handleToggleStatusFilter = useCallback(target => {
-    setStatusFilter(prev => prev === target ? 'all' : target);
-  }, []);
-  const handleResetFilters = useCallback(() => {
-    setSearchTerm("");
-    setDebouncedSearch("");
-    setOnlyBookmarked(false);
-    setStatusFilter('all');
-  }, []);
-  const matchesTopicFilters = useCallback(topic => {
-    if (onlyBookmarked && !bookmarkedIds.has(topic.id)) return false;
-    if (statusFilter === 'partial') {
-      const hasG = isValidHttpUrl(topic.gdoc);
-      const hasN = isValidHttpUrl(topic.nlm);
-      return (hasG || hasN) && !(hasG && hasN);
-    }
-    if (statusFilter === 'none') {
-      return !isValidHttpUrl(topic.gdoc) && !isValidHttpUrl(topic.nlm);
-    }
-    return true;
-  }, [onlyBookmarked, bookmarkedIds, statusFilter]);
-  const handleSaveLink = useCallback(() => {
-    const trimmed = newUrlInput.trim();
-    if (!isValidHttpUrl(trimmed)) {
-      setLinkError('Please enter a valid http:// or https:// URL.');
-      return;
-    }
-    const {
-      subjectIdx,
-      sectionIdx,
-      topicId,
-      type
-    } = linkModal;
-    setData(prev => prev.map((subj, sIdx) => {
-      if (sIdx !== subjectIdx) return subj;
-      return {
-        ...subj,
-        sections: subj.sections.map((sec, secI) => {
-          if (secI !== sectionIdx) return sec;
-          return {
-            ...sec,
-            topics: sec.topics.map(t => t.id === topicId ? {
-              ...t,
-              [type]: trimmed
-            } : t)
-          };
-        })
-      };
-    }));
-    try {
-      const existing = JSON.parse(safeGetStorage(CUSTOM_LINKS_STORAGE_KEY) || '{}');
-      const nextSaved = existing && typeof existing === 'object' ? {
-        ...existing
-      } : {};
-      nextSaved[`${topicId}:${type}`] = trimmed;
-      safeSetStorage(CUSTOM_LINKS_STORAGE_KEY, JSON.stringify(nextSaved));
-    } catch {
-      // Ignore storage parse/write errors
-    }
-    showToast(`Linked to ${type === 'gdoc' ? 'Google Docs' : 'NotebookLM'}`);
-    closeLinkModal();
-  }, [linkModal, newUrlInput, showToast, closeLinkModal]);
-  const handleCopy = useCallback(async (url, id) => {
-    let copied = false;
-    try {
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        await navigator.clipboard.writeText(url);
-        copied = true;
-      }
-    } catch {
-      copied = false;
-    }
-    if (!copied) {
-      try {
-        const ta = document.createElement('textarea');
-        ta.value = url;
-        ta.setAttribute('readonly', '');
-        ta.style.position = 'fixed';
-        ta.style.opacity = '0';
-        document.body.appendChild(ta);
-        ta.select();
-        copied = document.execCommand('copy');
-        document.body.removeChild(ta);
-      } catch {
-        copied = false;
-      }
-    }
-    if (copied) {
-      setCopiedId(id);
-      showToast("Link copied");
-      clearTimeout(copiedTimeout.current);
-      copiedTimeout.current = setTimeout(() => setCopiedId(null), 2000);
-    } else {
-      showToast("Could not copy link");
-    }
-  }, [showToast]);
   const handleResourceClick = useCallback((type, title, id) => {
     if (typeof window !== 'undefined' && window.gtag) {
       window.gtag('event', 'open_resource', {
@@ -1087,201 +801,311 @@ function App() {
       });
     }
   }, []);
-  const isSearching = debouncedSearch.trim().length > 0;
-  const {
-    filteredData,
-    totalTopics,
-    subjectStatusCounts
-  } = useMemo(() => {
-    const query = (debouncedSearch || '').trim();
-    let total = 0;
-    let partialCount = 0;
-    let noneCount = 0;
-    const filtered = data.filter(s => activeSubject === "All" || s.subject === activeSubject).map(s => {
-      let subjTotal = 0;
-      const subjectMatches = query ? fuzzyMatch(s.subject, query) : false;
-      const mappedSections = s.sections.map(sec => {
-        const instructorMatches = query ? fuzzyMatch(sec.instructor, query) : false;
-        const searchMatchedTopics = sec.topics.filter(t => {
-          if (onlyBookmarked && !bookmarkedIds.has(t.id)) return false;
-          return !query || subjectMatches || instructorMatches || fuzzyMatch(t.title, query);
+
+  // Hydrate 4 Parts and 42 Blocks from real data.js + studyBlocks.js
+  const hydratedParts = useMemo(() => {
+    const topicMap = new Map();
+    data.forEach(subj => {
+      const meta = getSubjectMeta(subj.subject);
+      subj.sections.forEach(sec => {
+        sec.topics.forEach(topic => {
+          topicMap.set(topic.id, {
+            topic,
+            subject: subj.subject,
+            subjectKey: meta.key,
+            subjectDisplay: meta.display,
+            instructor: sec.instructor,
+            hasNotes: topicHasNotes(topic)
+          });
         });
-        searchMatchedTopics.forEach(t => {
-          const hasG = isValidHttpUrl(t.gdoc);
-          const hasN = isValidHttpUrl(t.nlm);
-          if ((hasG || hasN) && !(hasG && hasN)) partialCount += 1;else if (!hasG && !hasN) noneCount += 1;
-        });
-        const filteredTopics = searchMatchedTopics.filter(t => matchesTopicFilters(t));
-        subjTotal += filteredTopics.length;
-        return {
-          ...sec,
-          topics: filteredTopics
-        };
-      }).filter(sec => sec.topics.length > 0);
-      total += subjTotal;
-      return {
-        ...s,
-        totalCount: subjTotal,
-        sections: mappedSections
-      };
-    }).filter(s => s.sections.length > 0);
-    return {
-      filteredData: filtered,
-      totalTopics: total,
-      subjectStatusCounts: {
-        partialCount,
-        noneCount
-      }
-    };
-  }, [data, debouncedSearch, activeSubject, onlyBookmarked, bookmarkedIds, matchesTopicFilters]);
-  const {
-    filteredParts,
-    totalSystemTopics,
-    totalSystemBlocks,
-    systemStatusCounts
-  } = useMemo(() => {
-    const query = (debouncedSearch || '').trim();
-    let topicTotal = 0;
-    let blockTotal = 0;
-    let partialCount = 0;
-    let noneCount = 0;
-    const parts = hydratedParts.filter(part => activePart === "All" || part.id === activePart).map(part => {
-      let partCount = 0;
-      const filteredBlocks = part.blocks.map(block => {
-        const blockLabel = block.number != null ? `Block ${block.number} ${block.title}` : block.title;
-        const blockMatches = query ? fuzzyMatch(blockLabel, query) : false;
-        const searchMatchedItems = block.items.filter(item => {
-          if (onlyBookmarked && !bookmarkedIds.has(item.topic.id)) return false;
-          if (!query || blockMatches) return true;
-          return fuzzyMatch(item.topic.title, query) || fuzzyMatch(item.subject, query) || fuzzyMatch(item.instructor, query);
-        });
-        searchMatchedItems.forEach(item => {
-          const hasG = isValidHttpUrl(item.topic.gdoc);
-          const hasN = isValidHttpUrl(item.topic.nlm);
-          if ((hasG || hasN) && !(hasG && hasN)) partialCount += 1;else if (!hasG && !hasN) noneCount += 1;
-        });
-        const filteredItems = searchMatchedItems.filter(item => matchesTopicFilters(item.topic));
-        if (filteredItems.length > 0) {
-          blockTotal += 1;
-          partCount += filteredItems.length;
-          topicTotal += filteredItems.length;
-        }
-        return {
-          ...block,
-          items: filteredItems
-        };
-      }).filter(block => block.items.length > 0);
-      return {
-        ...part,
-        visibleCount: partCount,
-        blocks: filteredBlocks
-      };
-    }).filter(part => part.blocks.length > 0);
-    return {
-      filteredParts: parts,
-      totalSystemTopics: topicTotal,
-      totalSystemBlocks: blockTotal,
-      systemStatusCounts: {
-        partialCount,
-        noneCount
-      }
-    };
-  }, [hydratedParts, debouncedSearch, activePart, onlyBookmarked, bookmarkedIds, matchesTopicFilters]);
-  const activeStatusCounts = viewMode === 'systems' ? systemStatusCounts : subjectStatusCounts;
-  const visibleCardIds = useMemo(() => {
-    if (viewMode === 'systems') {
-      return filteredParts.flatMap(part => part.blocks.map(block => block.id));
-    }
-    return filteredData.flatMap(subj => subj.sections.map(sec => makeSectionAnchor(subj.subject, sec.instructor)));
-  }, [viewMode, filteredData, filteredParts]);
-  const allVisibleCollapsed = visibleCardIds.length > 0 && visibleCardIds.every(id => collapsedGroups.has(id));
-  const toggleGroupCollapsed = useCallback(cardId => {
-    setCollapsedGroups(prev => {
-      const next = new Set(prev);
-      if (next.has(cardId)) next.delete(cardId);else next.add(cardId);
-      return next;
-    });
-  }, []);
-  const handleToggleCollapseAll = useCallback(() => {
-    setCollapsedGroups(prev => {
-      const next = new Set(prev);
-      if (visibleCardIds.length > 0 && visibleCardIds.every(id => next.has(id))) {
-        visibleCardIds.forEach(id => next.delete(id));
-      } else {
-        visibleCardIds.forEach(id => next.add(id));
-      }
-      return next;
-    });
-  }, [visibleCardIds]);
-  const handleJumpToAnchor = useCallback(anchorId => {
-    if (!anchorId) return;
-    setCollapsedGroups(prev => {
-      if (!prev.has(anchorId)) return prev;
-      const next = new Set(prev);
-      next.delete(anchorId);
-      return next;
-    });
-    setActiveAnchorId(anchorId);
-    requestAnimationFrame(() => {
-      const el = document.getElementById(anchorId);
-      if (el) el.scrollIntoView({
-        behavior: 'smooth',
-        block: 'start'
       });
     });
+    const assignedIds = new Set();
+    const curriculum = typeof studyCurriculum !== 'undefined' ? studyCurriculum : [];
+    const parts = curriculum.map(part => {
+      let partTotal = 0;
+      let partCovered = 0;
+      const presentSubjectsMap = new Map();
+      const blocks = part.blocks.map(block => {
+        const items = [];
+        let coveredCount = 0;
+        block.topicIds.forEach(id => {
+          const found = topicMap.get(id);
+          if (found) {
+            assignedIds.add(id);
+            items.push(found);
+            if (found.hasNotes) coveredCount += 1;
+            if (!presentSubjectsMap.has(found.subjectKey)) {
+              presentSubjectsMap.set(found.subjectKey, {
+                key: found.subjectKey,
+                display: found.subjectDisplay
+              });
+            }
+          }
+        });
+        partTotal += items.length;
+        partCovered += coveredCount;
+        return {
+          ...block,
+          items,
+          totalCount: items.length,
+          coveredCount
+        };
+      }).filter(block => block.items.length > 0);
+      const subjectOrder = ['ap', 'cp', 'haem', 'micro', 'pharm'];
+      const legendSubjects = subjectOrder.filter(k => presentSubjectsMap.has(k)).map(k => presentSubjectsMap.get(k));
+      return {
+        ...part,
+        totalCount: partTotal,
+        coveredCount: partCovered,
+        legendSubjects,
+        blocks
+      };
+    }).filter(part => part.blocks.length > 0);
+    const unassignedItems = [];
+    topicMap.forEach((entry, id) => {
+      if (!assignedIds.has(id)) unassignedItems.push(entry);
+    });
+    if (unassignedItems.length > 0) {
+      const covered = unassignedItems.filter(i => i.hasNotes).length;
+      parts.push({
+        id: 'part-unassigned',
+        eyebrow: 'Other',
+        navLabel: 'Unassigned',
+        title: 'Unassigned Topics',
+        displayTitle: 'Unassigned topics',
+        totalCount: unassignedItems.length,
+        coveredCount: covered,
+        legendSubjects: [],
+        blocks: [{
+          id: 'block-unassigned',
+          number: null,
+          title: 'Unassigned Topics',
+          shortTitle: 'Unassigned topics',
+          items: unassignedItems,
+          totalCount: unassignedItems.length,
+          coveredCount: covered
+        }]
+      });
+    }
+    return parts;
+  }, [data]);
+
+  // Hydrate By Subject structure with matching fields & true counts
+  const hydratedSubjects = useMemo(() => {
+    return data.map(subj => {
+      const meta = getSubjectMeta(subj.subject);
+      let subjTotal = 0;
+      let subjCovered = 0;
+      const groups = subj.sections.map((sec, idx) => {
+        let coveredCount = 0;
+        const items = sec.topics.map(topic => {
+          const hasNotes = topicHasNotes(topic);
+          if (hasNotes) coveredCount += 1;
+          return {
+            topic,
+            subject: subj.subject,
+            subjectKey: meta.key,
+            subjectDisplay: meta.display,
+            instructor: sec.instructor,
+            hasNotes
+          };
+        });
+        subjTotal += items.length;
+        subjCovered += coveredCount;
+        return {
+          id: makeSectionAnchor(subj.subject, sec.instructor),
+          number: idx + 1,
+          title: sec.instructor,
+          shortTitle: sec.instructor,
+          items,
+          totalCount: items.length,
+          coveredCount
+        };
+      }).filter(g => g.items.length > 0);
+      return {
+        id: meta.key,
+        subject: subj.subject,
+        eyebrow: 'Department',
+        navLabel: meta.navLabel,
+        displayTitle: subj.subject,
+        legendSubjects: [{
+          key: meta.key,
+          display: meta.display
+        }],
+        totalCount: subjTotal,
+        coveredCount: subjCovered,
+        groups
+      };
+    });
+  }, [data]);
+
+  // Active collection (single Part in Systems mode, or single Department in Subjects mode)
+  const activeCollection = useMemo(() => {
+    if (viewMode === 'subjects') {
+      const found = hydratedSubjects.find(s => s.subject === activeSubject) || hydratedSubjects[0];
+      return found ? {
+        mode: 'subjects',
+        eyebrow: found.eyebrow,
+        navLabel: found.navLabel,
+        title: found.displayTitle,
+        sidebarHeading: `Lecturers in ${found.navLabel}`,
+        jumpPlaceholder: 'Jump to lecturer',
+        groupSingular: 'lecturer',
+        groupPlural: 'lecturers',
+        totalCount: found.totalCount,
+        coveredCount: found.coveredCount,
+        legendSubjects: found.legendSubjects,
+        groups: found.groups
+      } : null;
+    }
+    const found = hydratedParts.find(p => p.id === activePart) || hydratedParts[0];
+    return found ? {
+      mode: 'systems',
+      eyebrow: found.eyebrow || found.shortTitle,
+      navLabel: found.navLabel || found.shortTitle,
+      title: found.displayTitle || found.title,
+      sidebarHeading: `Blocks in ${found.eyebrow || found.navLabel}`,
+      jumpPlaceholder: 'Jump to block',
+      groupSingular: 'block',
+      groupPlural: 'blocks',
+      totalCount: found.totalCount,
+      coveredCount: found.coveredCount,
+      legendSubjects: found.legendSubjects,
+      groups: found.blocks
+    } : null;
+  }, [viewMode, hydratedParts, hydratedSubjects, activePart, activeSubject]);
+
+  // Filtered groups for rendering (preserving true group totals for ratios & headings)
+  const {
+    visibleGroups,
+    visibleLecturesCount
+  } = useMemo(() => {
+    if (!activeCollection) return {
+      visibleGroups: [],
+      visibleLecturesCount: 0
+    };
+    const query = debouncedSearch.trim();
+    let count = 0;
+    const groups = activeCollection.groups.map(group => {
+      const filteredItems = group.items.filter(item => {
+        if (withNotesOnly && !item.hasNotes) return false;
+        if (onlyBookmarked && !bookmarkedIds.has(item.topic.id)) return false;
+        if (!query) return true;
+        return fuzzyMatch(item.topic.title, query) || fuzzyMatch(item.instructor, query) || fuzzyMatch(item.subjectDisplay, query);
+      });
+      count += filteredItems.length;
+      return {
+        ...group,
+        visibleItems: filteredItems
+      };
+    }).filter(group => group.visibleItems.length > 0);
+    return {
+      visibleGroups: groups,
+      visibleLecturesCount: count
+    };
+  }, [activeCollection, debouncedSearch, withNotesOnly, onlyBookmarked, bookmarkedIds]);
+  const handleSelectPart = useCallback(partId => {
+    setActivePart(partId);
+    scrollToTop();
+  }, [scrollToTop]);
+  const handleSelectSubject = useCallback(subjName => {
+    setActiveSubject(subjName);
+    scrollToTop();
+  }, [scrollToTop]);
+  const handleToggleViewMode = useCallback(() => {
+    setViewMode(prev => {
+      const next = prev === 'systems' ? 'subjects' : 'systems';
+      safeSetStorage(VIEW_MODE_STORAGE_KEY, next);
+      return next;
+    });
+    scrollToTop();
+  }, [scrollToTop]);
+  const handleJumpToAnchor = useCallback(anchorId => {
+    if (!anchorId) return;
+    setActiveAnchorId(anchorId);
+    const el = document.getElementById(anchorId);
+    if (el) {
+      el.scrollIntoView({
+        behavior: prefersReducedMotion() ? 'auto' : 'smooth',
+        block: 'start'
+      });
+    }
+  }, []);
+  const handleClearSearch = useCallback(() => {
+    hasInteractedFilterRef.current = true;
+    setSearchTerm("");
+    setDebouncedSearch("");
+    searchRef.current?.focus();
+  }, []);
+  const handleResetFilters = useCallback(() => {
+    hasInteractedFilterRef.current = true;
+    setSearchTerm("");
+    setDebouncedSearch("");
+    setWithNotesOnly(false);
+    setOnlyBookmarked(false);
   }, []);
 
-  // Scrollspy & Back-to-top visibility
+  // Scrollspy with IntersectionObserver + back-to-top detection
   useEffect(() => {
-    let rafId = null;
-    const updateScrollState = () => {
-      rafId = null;
+    const sections = Array.from(document.querySelectorAll('.block-section[id]'));
+    if (sections.length === 0) {
+      setActiveAnchorId('');
+      return;
+    }
+    setActiveAnchorId(prev => prev && sections.some(s => s.id === prev) ? prev : sections[0].id);
+    const visibleRatios = new Map();
+    const observer = typeof IntersectionObserver !== 'undefined' ? new IntersectionObserver(entries => {
+      entries.forEach(entry => {
+        if (entry.isIntersecting) {
+          visibleRatios.set(entry.target.id, entry.boundingClientRect.top);
+        } else {
+          visibleRatios.delete(entry.target.id);
+        }
+      });
+      if (visibleRatios.size > 0) {
+        let bestId = null;
+        let bestDist = Infinity;
+        visibleRatios.forEach((top, id) => {
+          const dist = Math.abs(top - 40);
+          if (dist < bestDist) {
+            bestDist = dist;
+            bestId = id;
+          }
+        });
+        if (bestId) setActiveAnchorId(bestId);
+      }
+    }, {
+      rootMargin: '-24px 0px -65% 0px',
+      threshold: [0, 0.25]
+    }) : null;
+    if (observer) {
+      sections.forEach(sec => observer.observe(sec));
+    }
+    const onScroll = () => {
       const y = window.scrollY || window.pageYOffset || 0;
       setShowBackToTop(y > 420);
-      const cards = Array.from(document.querySelectorAll('.lecture-group[id]'));
-      if (cards.length === 0) {
-        setActiveAnchorId(prev => prev === '' ? prev : '');
-        return;
+      if (y < 40 && sections[0]) {
+        setActiveAnchorId(sections[0].id);
+      } else if (window.innerHeight + y >= document.documentElement.scrollHeight - 16) {
+        setActiveAnchorId(sections[sections.length - 1].id);
       }
-      const atBottom = window.innerHeight + y >= document.documentElement.scrollHeight - 24;
-      let nextId = cards[0].id;
-      if (atBottom) {
-        nextId = cards[cards.length - 1].id;
-      } else {
-        const threshold = window.innerWidth >= 1024 ? 120 : 148;
-        for (let i = 0; i < cards.length; i++) {
-          if (cards[i].getBoundingClientRect().top <= threshold) {
-            nextId = cards[i].id;
-          } else {
-            break;
-          }
-        }
-      }
-      setActiveAnchorId(prev => prev === nextId ? prev : nextId);
     };
-    const onScrollOrResize = () => {
-      if (rafId !== null) return;
-      rafId = requestAnimationFrame(updateScrollState);
-    };
-    updateScrollState();
-    window.addEventListener('scroll', onScrollOrResize, {
-      passive: true
-    });
-    window.addEventListener('resize', onScrollOrResize, {
+    onScroll();
+    window.addEventListener('scroll', onScroll, {
       passive: true
     });
     return () => {
-      if (rafId !== null) cancelAnimationFrame(rafId);
-      window.removeEventListener('scroll', onScrollOrResize);
-      window.removeEventListener('resize', onScrollOrResize);
+      if (observer) observer.disconnect();
+      window.removeEventListener('scroll', onScroll);
     };
-  }, [viewMode, activeSubject, activePart, debouncedSearch, onlyBookmarked, statusFilter]);
+  }, [viewMode, activePart, activeSubject, visibleGroups.length]);
 
-  // Keep active sidebar jump link visible inside sticky sidebar
+  // Keep active sidebar link inside sticky sidebar scroll area (desktop)
   useEffect(() => {
     const sidebar = sidebarRef.current;
     if (!sidebar || !activeAnchorId || window.innerWidth < 1024) return;
-    const activeLink = sidebar.querySelector('.sidebar-jump-link.active');
+    const activeLink = sidebar.querySelector('.sidebar-link.active');
     if (!activeLink) return;
     const linkTop = activeLink.offsetTop;
     const linkBottom = linkTop + activeLink.offsetHeight;
@@ -1293,727 +1117,341 @@ function App() {
       sidebar.scrollTop = linkBottom - sidebar.clientHeight + 16;
     }
   }, [activeAnchorId]);
-  const renderResourceButtons = (topic, realSubjectIdx, realSectionIdx) => {
-    const hasG = isValidHttpUrl(topic.gdoc);
-    const hasN = isValidHttpUrl(topic.nlm);
-    return /*#__PURE__*/React.createElement("div", {
-      className: "topic-actions"
-    }, /*#__PURE__*/React.createElement("div", {
-      className: "action-slot gdoc-slot"
-    }, hasG ? /*#__PURE__*/React.createElement("div", {
-      className: "action-group gdoc"
-    }, /*#__PURE__*/React.createElement("a", {
-      href: topic.gdoc,
-      target: "_blank",
-      rel: "noopener noreferrer",
-      className: "action-link gdoc",
-      onClick: () => handleResourceClick('gdoc', topic.title, topic.id)
-    }, /*#__PURE__*/React.createElement(IconFileText, {
-      size: 12
-    }), " ", /*#__PURE__*/React.createElement("span", null, "Docs")), /*#__PURE__*/React.createElement("button", {
-      type: "button",
-      className: `copy-btn ${copiedId === `${topic.id}-g` ? 'copied' : ''}`,
-      onClick: () => handleCopy(topic.gdoc, `${topic.id}-g`),
-      "aria-label": "Copy Google Docs link",
-      title: "Copy link"
-    }, copiedId === `${topic.id}-g` ? /*#__PURE__*/React.createElement(IconCheck, {
-      size: 12
-    }) : /*#__PURE__*/React.createElement(IconCopy, {
-      size: 12
-    }))) : /*#__PURE__*/React.createElement("button", {
-      type: "button",
-      className: "add-link-btn",
-      onClick: () => {
-        setNewUrlInput("");
-        setLinkError("");
-        setLinkModal({
-          isOpen: true,
-          topicId: topic.id,
-          type: 'gdoc',
-          subjectIdx: realSubjectIdx,
-          sectionIdx: realSectionIdx
-        });
-      }
-    }, /*#__PURE__*/React.createElement(IconPlus, {
-      size: 12
-    }), " Add Docs")), (hasN || topic.nlm !== undefined) && /*#__PURE__*/React.createElement("div", {
-      className: "action-slot nlm-slot"
-    }, hasN ? /*#__PURE__*/React.createElement("div", {
-      className: "action-group nlm"
-    }, /*#__PURE__*/React.createElement("a", {
-      href: topic.nlm,
-      target: "_blank",
-      rel: "noopener noreferrer",
-      className: "action-link nlm",
-      onClick: () => handleResourceClick('notebook_lm', topic.title, topic.id)
-    }, /*#__PURE__*/React.createElement(IconBookOpen, {
-      size: 12
-    }), " ", /*#__PURE__*/React.createElement("span", null, "NotebookLM")), /*#__PURE__*/React.createElement("button", {
-      type: "button",
-      className: `copy-btn ${copiedId === `${topic.id}-n` ? 'copied' : ''}`,
-      onClick: () => handleCopy(topic.nlm, `${topic.id}-n`),
-      "aria-label": "Copy NotebookLM link",
-      title: "Copy link"
-    }, copiedId === `${topic.id}-n` ? /*#__PURE__*/React.createElement(IconCheck, {
-      size: 12
-    }) : /*#__PURE__*/React.createElement(IconCopy, {
-      size: 12
-    }))) : /*#__PURE__*/React.createElement("button", {
-      type: "button",
-      className: "add-link-btn",
-      onClick: () => {
-        setNewUrlInput("");
-        setLinkError("");
-        setLinkModal({
-          isOpen: true,
-          topicId: topic.id,
-          type: 'nlm',
-          subjectIdx: realSubjectIdx,
-          sectionIdx: realSectionIdx
-        });
-      }
-    }, /*#__PURE__*/React.createElement(IconPlus, {
-      size: 12
-    }), " Add Notebook")));
-  };
-  const renderJumpSelect = className => {
-    if (visibleCardIds.length === 0) return null;
-    const placeholderLabel = viewMode === 'systems' ? `Jump (${visibleCardIds.length} ${visibleCardIds.length === 1 ? 'block' : 'blocks'})` : `Jump (${visibleCardIds.length} ${visibleCardIds.length === 1 ? 'lecturer' : 'lecturers'})`;
-    return /*#__PURE__*/React.createElement("select", {
-      className: `jump-select ${className}`,
-      value: "",
-      onChange: e => handleJumpToAnchor(e.target.value),
-      "aria-label": viewMode === 'systems' ? 'Jump to block' : 'Jump to lecturer'
-    }, /*#__PURE__*/React.createElement("option", {
-      value: "",
-      disabled: true
-    }, placeholderLabel), viewMode === 'subjects' ? filteredData.map(subj => {
-      const opts = subj.sections.map(sec => {
-        const anchorId = makeSectionAnchor(subj.subject, sec.instructor);
-        return /*#__PURE__*/React.createElement("option", {
-          key: anchorId,
-          value: anchorId
-        }, sec.instructor, " (", sec.topics.length, ")");
-      });
-      return activeSubject === "All" ? /*#__PURE__*/React.createElement("optgroup", {
-        key: subj.subject,
-        label: subj.subject
-      }, opts) : opts;
-    }) : filteredParts.map(part => {
-      const opts = part.blocks.map(block => /*#__PURE__*/React.createElement("option", {
-        key: block.id,
-        value: block.id
-      }, block.number != null ? `${String(block.number).padStart(2, '0')} · ` : '', block.title));
-      return activePart === "All" ? /*#__PURE__*/React.createElement("optgroup", {
-        key: part.id,
-        label: part.shortTitle
-      }, opts) : opts;
-    }));
-  };
-  const isEmptyResult = viewMode === 'systems' ? filteredParts.length === 0 : filteredData.length === 0;
+  const queryTrimmed = debouncedSearch.trim();
+  const hasActiveFilter = Boolean(queryTrimmed || withNotesOnly || onlyBookmarked);
+  const liveAnnouncement = hasInteractedFilterRef.current ? `${visibleLecturesCount} ${visibleLecturesCount === 1 ? 'lecture' : 'lectures'} shown` : '';
+  if (!activeCollection) return null;
+  const pct = activeCollection.totalCount > 0 ? Math.round(activeCollection.coveredCount / activeCollection.totalCount * 100) : 0;
   return /*#__PURE__*/React.createElement("div", {
     className: "app-shell"
-  }, /*#__PURE__*/React.createElement("header", {
-    className: "topbar"
+  }, /*#__PURE__*/React.createElement("a", {
+    href: "#lectures-main",
+    className: "skip-link"
+  }, "Skip to lectures"), /*#__PURE__*/React.createElement("header", {
+    className: "site-header"
   }, /*#__PURE__*/React.createElement("div", {
-    className: "topbar-inner"
-  }, /*#__PURE__*/React.createElement("div", {
-    className: "topbar-left"
-  }, /*#__PURE__*/React.createElement("h1", {
-    className: "brand-title",
-    onClick: handleLogoClick
-  }, "MedVault"), /*#__PURE__*/React.createElement("div", {
-    className: "view-toggle",
-    role: "tablist",
-    "aria-label": "View mode"
-  }, /*#__PURE__*/React.createElement("button", {
-    id: "view-subjects",
+    className: "header-inner"
+  }, /*#__PURE__*/React.createElement("a", {
+    href: "./",
+    className: "wordmark",
+    onClick: e => {
+      e.preventDefault();
+      handleLogoClick();
+      handleResetFilters();
+      scrollToTop();
+    }
+  }, "MedVault"), /*#__PURE__*/React.createElement("nav", {
+    className: "primary-nav",
+    "aria-label": viewMode === 'systems' ? 'Parts' : 'Subjects'
+  }, viewMode === 'systems' ? hydratedParts.map(part => {
+    const isActive = part.id === activePart;
+    return /*#__PURE__*/React.createElement("button", {
+      key: part.id,
+      type: "button",
+      className: `nav-tab ${isActive ? 'active' : ''}`,
+      "aria-current": isActive ? 'page' : undefined,
+      onClick: () => handleSelectPart(part.id)
+    }, part.navLabel || part.shortTitle);
+  }) : hydratedSubjects.map(subj => {
+    const isActive = subj.subject === activeSubject;
+    return /*#__PURE__*/React.createElement("button", {
+      key: subj.subject,
+      type: "button",
+      className: `nav-tab ${isActive ? 'active' : ''}`,
+      "aria-current": isActive ? 'page' : undefined,
+      onClick: () => handleSelectSubject(subj.subject)
+    }, subj.navLabel);
+  })), /*#__PURE__*/React.createElement("button", {
     type: "button",
-    role: "tab",
-    "aria-selected": viewMode === 'subjects',
-    className: `view-toggle-btn ${viewMode === 'subjects' ? 'active' : ''}`,
-    onClick: () => handleViewModeChange('subjects')
-  }, /*#__PURE__*/React.createElement(IconBookOpen, {
-    size: 13
-  }), /*#__PURE__*/React.createElement("span", null, "By Subject")), /*#__PURE__*/React.createElement("button", {
-    id: "view-systems",
-    type: "button",
-    role: "tab",
-    "aria-selected": viewMode === 'systems',
-    className: `view-toggle-btn ${viewMode === 'systems' ? 'active' : ''}`,
-    onClick: () => handleViewModeChange('systems')
-  }, /*#__PURE__*/React.createElement(IconLayers, {
-    size: 13
-  }), /*#__PURE__*/React.createElement("span", null, "By System")))), /*#__PURE__*/React.createElement("div", {
-    className: "topbar-search"
-  }, /*#__PURE__*/React.createElement("div", {
-    className: "search-container"
+    className: "mobile-search-toggle",
+    "aria-label": mobileSearchOpen ? 'Hide search' : 'Search lectures',
+    "aria-expanded": mobileSearchOpen,
+    onClick: () => {
+      setMobileSearchOpen(prev => {
+        const next = !prev;
+        if (next) requestAnimationFrame(() => searchRef.current?.focus());
+        return next;
+      });
+    }
+  }, mobileSearchOpen ? /*#__PURE__*/React.createElement(IconX, {
+    size: 18
+  }) : /*#__PURE__*/React.createElement(IconSearch, {
+    size: 18
+  })), /*#__PURE__*/React.createElement("label", {
+    className: `search-box ${mobileSearchOpen || searchTerm ? 'mobile-open' : ''}`
   }, /*#__PURE__*/React.createElement(IconSearch, {
-    size: 15,
+    size: 16,
     className: "search-icon"
-  }), /*#__PURE__*/React.createElement("input", {
+  }), /*#__PURE__*/React.createElement("span", {
+    className: "sr-only"
+  }, "Search lectures"), /*#__PURE__*/React.createElement("input", {
     id: "search-input",
     ref: searchRef,
-    type: "text",
-    placeholder: viewMode === 'systems' ? "Search lectures, blocks, or lecturers…" : "Search lectures or lecturers…",
+    type: "search",
     className: "search-input",
+    placeholder: "Search lectures or lecturers",
     value: searchTerm,
-    onChange: e => setSearchTerm(e.target.value),
+    onChange: e => {
+      hasInteractedFilterRef.current = true;
+      setSearchTerm(e.target.value);
+    },
     autoComplete: "off"
   }), searchTerm && /*#__PURE__*/React.createElement("button", {
     type: "button",
     className: "search-clear",
-    onClick: () => {
-      setSearchTerm("");
-      searchRef.current?.focus();
-    },
+    onClick: handleClearSearch,
     "aria-label": "Clear search"
   }, /*#__PURE__*/React.createElement(IconX, {
-    size: 13
-  })))), /*#__PURE__*/React.createElement("div", {
-    className: "topbar-actions"
-  }, /*#__PURE__*/React.createElement("button", {
-    id: "request-update-btn",
-    type: "button",
-    className: "text-btn",
-    onClick: () => setIsRequestOpen(true)
-  }, "Request"), /*#__PURE__*/React.createElement("button", {
-    id: "changelog-btn",
-    type: "button",
-    className: "text-btn",
-    onClick: () => setIsChangelogOpen(true)
-  }, "Changelog"), /*#__PURE__*/React.createElement("button", {
-    id: "theme-toggle",
-    type: "button",
-    className: "icon-toggle",
-    onClick: toggleTheme,
-    title: `Switch to ${theme === 'light' ? 'dark' : 'light'} mode`,
-    "aria-label": `Switch to ${theme === 'light' ? 'dark' : 'light'} mode`
-  }, theme === 'light' ? /*#__PURE__*/React.createElement(IconMoon, {
-    size: 16
-  }) : /*#__PURE__*/React.createElement(IconSun, {
-    size: 16
+    size: 14
   }))))), /*#__PURE__*/React.createElement("div", {
-    className: "mobile-sticky-bar"
-  }, /*#__PURE__*/React.createElement("div", {
-    className: "mobile-sticky-top"
-  }, /*#__PURE__*/React.createElement("div", {
-    className: "view-toggle",
-    role: "tablist",
-    "aria-label": "View mode"
-  }, /*#__PURE__*/React.createElement("button", {
-    id: "mobile-view-subjects",
-    type: "button",
-    role: "tab",
-    "aria-selected": viewMode === 'subjects',
-    className: `view-toggle-btn ${viewMode === 'subjects' ? 'active' : ''}`,
-    onClick: () => handleViewModeChange('subjects')
-  }, /*#__PURE__*/React.createElement(IconBookOpen, {
-    size: 13
-  }), /*#__PURE__*/React.createElement("span", null, "By Subject")), /*#__PURE__*/React.createElement("button", {
-    id: "mobile-view-systems",
-    type: "button",
-    role: "tab",
-    "aria-selected": viewMode === 'systems',
-    className: `view-toggle-btn ${viewMode === 'systems' ? 'active' : ''}`,
-    onClick: () => handleViewModeChange('systems')
-  }, /*#__PURE__*/React.createElement(IconLayers, {
-    size: 13
-  }), /*#__PURE__*/React.createElement("span", null, "By System"))), renderJumpSelect("mobile-jump-select")), /*#__PURE__*/React.createElement("nav", {
-    className: "mobile-nav",
-    "aria-label": viewMode === 'subjects' ? 'Filter by subject' : 'Filter by curriculum part'
-  }, /*#__PURE__*/React.createElement("div", {
-    className: "mobile-nav-inner"
-  }, viewMode === 'subjects' ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("button", {
-    type: "button",
-    className: `mobile-tab ${activeSubject === "All" ? "active" : ""}`,
-    onClick: () => handleSelectSubject("All")
-  }, "All ", /*#__PURE__*/React.createElement("span", {
-    className: "mobile-tab-count"
-  }, subjectTotals.all)), data.map(subj => {
-    const m = getSubjectMeta(subj.subject);
-    const on = activeSubject === subj.subject;
-    return /*#__PURE__*/React.createElement("button", {
-      key: subj.subject,
-      type: "button",
-      className: `mobile-tab ${on ? "active" : ""}`,
-      onClick: () => handleSelectSubject(subj.subject)
-    }, /*#__PURE__*/React.createElement("span", {
-      className: `subj-dot ${m.key}`,
-      "aria-hidden": "true"
-    }), m.short);
-  })) : /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("button", {
-    type: "button",
-    className: `mobile-tab ${activePart === "All" ? "active" : ""}`,
-    onClick: () => handleSelectPart("All")
-  }, "All Parts ", /*#__PURE__*/React.createElement("span", {
-    className: "mobile-tab-count"
-  }, totalPartsTopics)), hydratedParts.map(part => {
-    const on = activePart === part.id;
-    return /*#__PURE__*/React.createElement("button", {
-      key: part.id,
-      type: "button",
-      className: `mobile-tab ${on ? "active" : ""}`,
-      onClick: () => handleSelectPart(part.id)
-    }, /*#__PURE__*/React.createElement("span", {
-      className: `subj-dot ${part.accentKey}`,
-      "aria-hidden": "true"
-    }), part.shortTitle);
-  }))))), /*#__PURE__*/React.createElement("div", {
-    className: "workspace"
+    className: "body-layout"
   }, /*#__PURE__*/React.createElement("aside", {
     ref: sidebarRef,
     className: "sidebar",
-    "aria-label": "Archive navigation"
-  }, viewMode === 'subjects' ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
-    className: "sidebar-section"
+    "aria-label": viewMode === 'systems' ? 'Blocks' : 'Lecturers'
   }, /*#__PURE__*/React.createElement("div", {
-    className: "sidebar-label"
-  }, "Departments"), /*#__PURE__*/React.createElement("ul", {
+    className: "sidebar-heading"
+  }, activeCollection.sidebarHeading), /*#__PURE__*/React.createElement("div", {
+    className: "mobile-jump-wrap"
+  }, /*#__PURE__*/React.createElement("label", {
+    htmlFor: "mobile-jump-select",
+    className: "sr-only"
+  }, activeCollection.jumpPlaceholder), /*#__PURE__*/React.createElement("select", {
+    id: "mobile-jump-select",
+    className: "jump-select",
+    value: "",
+    onChange: e => handleJumpToAnchor(e.target.value)
+  }, /*#__PURE__*/React.createElement("option", {
+    value: "",
+    disabled: true
+  }, activeCollection.jumpPlaceholder), (visibleGroups.length > 0 ? visibleGroups : activeCollection.groups).map(group => /*#__PURE__*/React.createElement("option", {
+    key: group.id,
+    value: group.id
+  }, viewMode === 'systems' && group.number != null ? `${String(group.number).padStart(2, '0')} · ` : '', group.shortTitle, " (", group.coveredCount, "/", group.totalCount, ")")))), /*#__PURE__*/React.createElement("ol", {
     className: "sidebar-list"
-  }, /*#__PURE__*/React.createElement("li", null, /*#__PURE__*/React.createElement("button", {
-    id: "filter-all",
-    type: "button",
-    className: `sidebar-item ${activeSubject === "All" ? "active" : ""}`,
-    onClick: () => handleSelectSubject("All")
-  }, /*#__PURE__*/React.createElement("span", {
-    className: "sidebar-item-label"
-  }, "All Subjects"), /*#__PURE__*/React.createElement("span", {
-    className: "sidebar-count"
-  }, subjectTotals.all))), data.map(subj => {
-    const m = getSubjectMeta(subj.subject);
-    const on = activeSubject === subj.subject;
+  }, activeCollection.groups.map(group => {
+    const isVisible = !hasActiveFilter || visibleGroups.some(vg => vg.id === group.id);
+    if (!isVisible) return null;
+    const isActive = activeAnchorId === group.id;
     return /*#__PURE__*/React.createElement("li", {
-      key: subj.subject
-    }, /*#__PURE__*/React.createElement("button", {
-      id: `filter-${m.key}`,
-      type: "button",
-      className: `sidebar-item ${on ? "active" : ""}`,
-      onClick: () => handleSelectSubject(subj.subject)
-    }, /*#__PURE__*/React.createElement("span", {
-      className: "sidebar-item-main"
-    }, /*#__PURE__*/React.createElement("span", {
-      className: `subj-dot ${m.key}`,
-      "aria-hidden": "true"
-    }), /*#__PURE__*/React.createElement("span", {
-      className: "sidebar-item-label"
-    }, subj.subject)), /*#__PURE__*/React.createElement("span", {
-      className: "sidebar-count"
-    }, subjectTotals.bySubject[subj.subject] || 0)));
-  }))), filteredData.length > 0 && (() => {
-    const totalLecturers = filteredData.reduce((acc, subj) => acc + subj.sections.length, 0);
-    return /*#__PURE__*/React.createElement("div", {
-      className: "sidebar-section sidebar-jump-section"
-    }, /*#__PURE__*/React.createElement("div", {
-      className: "sidebar-label"
-    }, "Lecturers (", totalLecturers, ")"), /*#__PURE__*/React.createElement("ul", {
-      className: "sidebar-jump-list"
-    }, filteredData.map(subj => /*#__PURE__*/React.createElement(React.Fragment, {
-      key: subj.subject
-    }, activeSubject === "All" && /*#__PURE__*/React.createElement("li", {
-      className: "sidebar-jump-group"
-    }, subj.subject), subj.sections.map(sec => {
-      const anchorId = makeSectionAnchor(subj.subject, sec.instructor);
-      const isActiveJump = activeAnchorId === anchorId;
-      return /*#__PURE__*/React.createElement("li", {
-        key: anchorId
-      }, /*#__PURE__*/React.createElement("a", {
-        href: `#${anchorId}`,
-        className: `sidebar-jump-link ${isActiveJump ? 'active' : ''}`,
-        "aria-current": isActiveJump ? 'location' : undefined,
-        onClick: e => {
-          e.preventDefault();
-          handleJumpToAnchor(anchorId);
-        }
-      }, /*#__PURE__*/React.createElement("span", {
-        className: "jump-title"
-      }, sec.instructor), /*#__PURE__*/React.createElement("span", {
-        className: "sidebar-count"
-      }, sec.topics.length)));
-    })))));
-  })()) : /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("div", {
-    className: "sidebar-section"
-  }, /*#__PURE__*/React.createElement("div", {
-    className: "sidebar-label"
-  }, "Curriculum"), /*#__PURE__*/React.createElement("ul", {
-    className: "sidebar-list"
-  }, /*#__PURE__*/React.createElement("li", null, /*#__PURE__*/React.createElement("button", {
-    id: "filter-parts-all",
-    type: "button",
-    className: `sidebar-item ${activePart === "All" ? "active" : ""}`,
-    onClick: () => handleSelectPart("All")
-  }, /*#__PURE__*/React.createElement("span", {
-    className: "sidebar-item-label"
-  }, "All Parts"), /*#__PURE__*/React.createElement("span", {
-    className: "sidebar-count"
-  }, totalPartsTopics))), hydratedParts.map(part => {
-    const on = activePart === part.id;
-    return /*#__PURE__*/React.createElement("li", {
-      key: part.id
-    }, /*#__PURE__*/React.createElement("button", {
-      id: `filter-${part.id}`,
-      type: "button",
-      className: `sidebar-item ${on ? "active" : ""}`,
-      onClick: () => handleSelectPart(part.id)
-    }, /*#__PURE__*/React.createElement("span", {
-      className: "sidebar-item-main"
-    }, /*#__PURE__*/React.createElement("span", {
-      className: `subj-dot ${part.accentKey}`,
-      "aria-hidden": "true"
-    }), /*#__PURE__*/React.createElement("span", {
-      className: "sidebar-item-label"
-    }, part.shortTitle)), /*#__PURE__*/React.createElement("span", {
-      className: "sidebar-count"
-    }, part.totalCount)));
-  }))), filteredParts.length > 0 && /*#__PURE__*/React.createElement("div", {
-    className: "sidebar-section sidebar-jump-section"
-  }, /*#__PURE__*/React.createElement("div", {
-    className: "sidebar-label"
-  }, "Blocks (", totalSystemBlocks, ")"), /*#__PURE__*/React.createElement("ul", {
-    className: "sidebar-jump-list"
-  }, filteredParts.flatMap(part => part.blocks).map(block => {
-    const isActiveJump = activeAnchorId === block.id;
-    return /*#__PURE__*/React.createElement("li", {
-      key: block.id
+      key: group.id
     }, /*#__PURE__*/React.createElement("a", {
-      href: `#${block.id}`,
-      className: `sidebar-jump-link ${isActiveJump ? 'active' : ''}`,
-      "aria-current": isActiveJump ? 'location' : undefined,
+      href: `#${group.id}`,
+      className: `sidebar-link ${isActive ? 'active' : ''}`,
+      "aria-current": isActive ? 'true' : undefined,
       onClick: e => {
         e.preventDefault();
-        handleJumpToAnchor(block.id);
+        handleJumpToAnchor(group.id);
       }
-    }, block.number != null && /*#__PURE__*/React.createElement("span", {
-      className: "jump-num"
-    }, String(block.number).padStart(2, '0')), /*#__PURE__*/React.createElement("span", {
-      className: "jump-title"
-    }, block.title)));
-  }))))), /*#__PURE__*/React.createElement("main", {
-    className: "main-column"
+    }, /*#__PURE__*/React.createElement("span", {
+      className: "sidebar-num"
+    }, String(group.number ?? '').padStart(2, '0')), /*#__PURE__*/React.createElement("span", {
+      className: "sidebar-title"
+    }, group.shortTitle), /*#__PURE__*/React.createElement("span", {
+      className: "sidebar-ratio"
+    }, group.coveredCount, "/", group.totalCount)));
+  })), /*#__PURE__*/React.createElement("div", {
+    className: "coverage-box"
+  }, /*#__PURE__*/React.createElement("p", {
+    className: "coverage-text"
+  }, /*#__PURE__*/React.createElement("strong", null, activeCollection.coveredCount, " of ", activeCollection.totalCount), " lectures have notes"), /*#__PURE__*/React.createElement("div", {
+    className: "coverage-track",
+    role: "progressbar",
+    "aria-valuenow": activeCollection.coveredCount,
+    "aria-valuemin": 0,
+    "aria-valuemax": activeCollection.totalCount,
+    "aria-label": "Notes coverage"
   }, /*#__PURE__*/React.createElement("div", {
-    className: "archive-bar"
+    className: "coverage-fill",
+    style: {
+      width: `${pct}%`
+    }
+  })), /*#__PURE__*/React.createElement("p", {
+    className: "coverage-cta"
+  }, "Have notes for a missing lecture?", ' ', /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "inline-link",
+    onClick: () => setIsRequestOpen(true)
+  }, "Send them in.")))), /*#__PURE__*/React.createElement("main", {
+    id: "lectures-main",
+    className: "index-col"
   }, /*#__PURE__*/React.createElement("div", {
-    className: "archive-bar-left"
+    className: "sr-only",
+    role: "status",
+    "aria-live": "polite"
+  }, liveAnnouncement), /*#__PURE__*/React.createElement("div", {
+    className: "eyebrow-row"
   }, /*#__PURE__*/React.createElement("span", {
-    className: "archive-summary"
-  }, viewMode === 'systems' ? `${totalSystemBlocks} ${totalSystemBlocks === 1 ? 'Block' : 'Blocks'} · ${totalSystemTopics} Topics` : `${totalTopics} Topics`), renderJumpSelect("tablet-jump-select")), /*#__PURE__*/React.createElement("div", {
-    className: "archive-controls",
-    role: "group",
-    "aria-label": "Lecture filters and view options"
+    className: "part-eyebrow"
+  }, activeCollection.eyebrow), /*#__PURE__*/React.createElement("div", {
+    className: "utility-links"
   }, /*#__PURE__*/React.createElement("button", {
     type: "button",
-    className: `filter-chip pin-chip ${onlyBookmarked ? 'active' : ''}`,
-    "aria-pressed": onlyBookmarked,
-    onClick: handleToggleOnlyBookmarked
-  }, /*#__PURE__*/React.createElement(IconBookmark, {
-    size: 12,
-    filled: onlyBookmarked
-  }), /*#__PURE__*/React.createElement("span", null, "Pinned"), bookmarkedIds.size > 0 && /*#__PURE__*/React.createElement("span", {
-    className: "filter-chip-count"
-  }, bookmarkedIds.size)), /*#__PURE__*/React.createElement("button", {
+    className: "util-link",
+    onClick: handleToggleViewMode
+  }, viewMode === 'systems' ? 'Browse by subject' : 'Browse by system'), /*#__PURE__*/React.createElement("button", {
     type: "button",
-    className: `filter-chip ${statusFilter === 'partial' ? 'active' : ''}`,
-    "aria-pressed": statusFilter === 'partial',
-    onClick: () => handleToggleStatusFilter('partial')
-  }, /*#__PURE__*/React.createElement("span", {
-    className: "status-dot partial",
-    "aria-hidden": "true"
-  }), /*#__PURE__*/React.createElement("span", null, "Partial"), /*#__PURE__*/React.createElement("span", {
-    className: "filter-chip-count"
-  }, activeStatusCounts.partialCount)), /*#__PURE__*/React.createElement("button", {
+    className: "util-link",
+    onClick: () => setIsChangelogOpen(true)
+  }, "Changelog"), /*#__PURE__*/React.createElement("button", {
     type: "button",
-    className: `filter-chip ${statusFilter === 'none' ? 'active' : ''}`,
-    "aria-pressed": statusFilter === 'none',
-    onClick: () => handleToggleStatusFilter('none')
-  }, /*#__PURE__*/React.createElement("span", {
-    className: "status-dot none",
-    "aria-hidden": "true"
-  }), /*#__PURE__*/React.createElement("span", null, "No links"), /*#__PURE__*/React.createElement("span", {
-    className: "filter-chip-count"
-  }, activeStatusCounts.noneCount)), !isSearching && visibleCardIds.length > 1 && /*#__PURE__*/React.createElement("button", {
-    type: "button",
-    className: "collapse-all-btn",
-    onClick: handleToggleCollapseAll
-  }, allVisibleCollapsed ? 'Expand all' : 'Collapse all'))), isEmptyResult ? /*#__PURE__*/React.createElement("div", {
-    className: "empty-state"
-  }, /*#__PURE__*/React.createElement("div", {
-    className: "empty-state-icon"
-  }, onlyBookmarked && bookmarkedIds.size === 0 ? /*#__PURE__*/React.createElement(IconBookmark, {
-    size: 30
-  }) : /*#__PURE__*/React.createElement(IconSearch, {
-    size: 32
-  })), /*#__PURE__*/React.createElement("h3", null, onlyBookmarked && bookmarkedIds.size === 0 ? 'No pinned lectures yet' : 'No lectures match'), /*#__PURE__*/React.createElement("p", null, onlyBookmarked && bookmarkedIds.size === 0 ? 'Tap the bookmark icon on any lecture to pin it for exam review.' : 'Try clearing your search or adjusting your active filters.'), (isSearching || onlyBookmarked || statusFilter !== 'all') && /*#__PURE__*/React.createElement("button", {
-    type: "button",
-    className: "btn btn-ghost empty-reset-btn",
-    onClick: handleResetFilters
-  }, "Reset filters")) : viewMode === 'subjects' ? filteredData.map(subject => /*#__PURE__*/React.createElement("section", {
-    key: subject.subject,
-    className: "group-section"
-  }, /*#__PURE__*/React.createElement("div", {
-    className: "section-heading-row"
-  }, /*#__PURE__*/React.createElement("h2", {
-    className: "section-heading"
-  }, subject.subject), /*#__PURE__*/React.createElement("span", {
-    className: "section-count"
-  }, subject.totalCount, " lectures")), /*#__PURE__*/React.createElement("div", {
-    className: "group-stack"
-  }, subject.sections.map(section => {
-    const realSubjectIdx = data.findIndex(d => d.subject === subject.subject);
-    const realSectionIdx = realSubjectIdx > -1 ? data[realSubjectIdx].sections.findIndex(s => s.instructor === section.instructor) : -1;
-    const cardId = makeSectionAnchor(subject.subject, section.instructor);
-    const isCollapsed = !isSearching && collapsedGroups.has(cardId);
-    return /*#__PURE__*/React.createElement("div", {
-      key: section.instructor,
-      id: cardId,
-      className: "lecture-group"
-    }, /*#__PURE__*/React.createElement("button", {
-      type: "button",
-      className: `group-card-header ${isCollapsed ? 'collapsed' : ''}`,
-      "aria-expanded": !isCollapsed,
-      onClick: () => toggleGroupCollapsed(cardId)
-    }, /*#__PURE__*/React.createElement("h3", {
-      className: "group-card-title"
-    }, section.instructor), /*#__PURE__*/React.createElement("span", {
-      className: "group-card-right"
-    }, /*#__PURE__*/React.createElement("span", {
-      className: "group-card-count"
-    }, section.topics.length), /*#__PURE__*/React.createElement(IconChevronDown, {
-      size: 14,
-      className: "group-chevron"
-    }))), !isCollapsed && /*#__PURE__*/React.createElement("div", {
-      className: "topic-rows"
-    }, section.topics.map(topic => {
-      const hasG = isValidHttpUrl(topic.gdoc);
-      const hasN = isValidHttpUrl(topic.nlm);
-      const isIncomplete = !(hasG && hasN);
-      const dot = hasG || hasN ? 'partial' : 'none';
-      const dotLabel = hasG ? 'Missing NotebookLM' : hasN ? 'Missing Docs' : 'No links yet';
-      const isPinned = bookmarkedIds.has(topic.id);
-      return /*#__PURE__*/React.createElement("div", {
-        key: topic.id,
-        className: "topic-row topic-item"
+    className: "util-link",
+    onClick: toggleTheme,
+    "aria-label": `Switch to ${theme === 'light' ? 'dark' : 'light'} mode`
+  }, theme === 'light' ? 'Dark mode' : 'Light mode'))), /*#__PURE__*/React.createElement("h1", {
+    className: "part-title"
+  }, activeCollection.title), (() => {
+    const leadText = /*#__PURE__*/React.createElement("p", {
+      className: "part-lead"
+    }, activeCollection.totalCount, " lectures \xB7 ", activeCollection.groups.length, ' ', activeCollection.groups.length === 1 ? activeCollection.groupSingular : activeCollection.groupPlural);
+    const filterChecks = /*#__PURE__*/React.createElement("div", {
+      className: "filter-checks"
+    }, (bookmarkedIds.size > 0 || onlyBookmarked) && /*#__PURE__*/React.createElement("label", {
+      className: "check-label"
+    }, /*#__PURE__*/React.createElement("input", {
+      type: "checkbox",
+      checked: onlyBookmarked,
+      onChange: e => {
+        hasInteractedFilterRef.current = true;
+        setOnlyBookmarked(e.target.checked);
+      }
+    }), /*#__PURE__*/React.createElement("span", null, "Pinned (", bookmarkedIds.size, ")")), /*#__PURE__*/React.createElement("label", {
+      className: "check-label"
+    }, /*#__PURE__*/React.createElement("input", {
+      type: "checkbox",
+      checked: withNotesOnly,
+      onChange: e => {
+        hasInteractedFilterRef.current = true;
+        setWithNotesOnly(e.target.checked);
+      }
+    }), /*#__PURE__*/React.createElement("span", null, "With notes only")));
+    if (viewMode === 'systems') {
+      return /*#__PURE__*/React.createElement(React.Fragment, null, leadText, /*#__PURE__*/React.createElement("div", {
+        className: "legend-bar"
       }, /*#__PURE__*/React.createElement("div", {
-        className: "topic-main"
-      }, /*#__PURE__*/React.createElement("button", {
-        type: "button",
-        className: `bookmark-btn ${isPinned ? 'pinned' : ''}`,
-        onClick: () => toggleBookmark(topic.id),
-        "aria-label": isPinned ? `Unpin ${topic.title}` : `Pin ${topic.title} for review`,
-        "aria-pressed": isPinned,
-        title: isPinned ? 'Pinned for review' : 'Pin for review'
-      }, /*#__PURE__*/React.createElement(IconBookmark, {
-        size: 13,
-        filled: isPinned
-      })), isIncomplete && /*#__PURE__*/React.createElement("span", {
-        className: `status-dot ${dot}`,
-        title: dotLabel,
-        "aria-label": dotLabel
-      }), /*#__PURE__*/React.createElement("span", {
-        className: "topic-name"
-      }, topic.title)), renderResourceButtons(topic, realSubjectIdx, realSectionIdx));
-    })));
-  })))) : filteredParts.map(part => /*#__PURE__*/React.createElement("section", {
-    key: part.id,
-    className: "group-section"
-  }, /*#__PURE__*/React.createElement("div", {
-    className: "section-heading-row"
-  }, /*#__PURE__*/React.createElement("h2", {
-    className: "section-heading"
-  }, part.title), /*#__PURE__*/React.createElement("span", {
-    className: "section-count"
-  }, part.visibleCount, " lectures")), /*#__PURE__*/React.createElement("div", {
-    className: "group-stack"
-  }, part.blocks.map(block => {
-    const isCollapsed = !isSearching && collapsedGroups.has(block.id);
+        className: "legend-items",
+        "aria-label": "Subjects"
+      }, activeCollection.legendSubjects.map(subj => /*#__PURE__*/React.createElement("span", {
+        key: subj.key,
+        className: "legend-item"
+      }, /*#__PURE__*/React.createElement("span", {
+        className: `legend-swatch ${subj.key}`,
+        "aria-hidden": "true"
+      }), /*#__PURE__*/React.createElement("span", null, subj.display)))), filterChecks));
+    }
     return /*#__PURE__*/React.createElement("div", {
-      key: block.id,
-      id: block.id,
-      className: "lecture-group"
-    }, /*#__PURE__*/React.createElement("button", {
-      type: "button",
-      className: `group-card-header ${isCollapsed ? 'collapsed' : ''}`,
-      "aria-expanded": !isCollapsed,
-      onClick: () => toggleGroupCollapsed(block.id)
+      className: "subject-meta-bar"
+    }, leadText, filterChecks);
+  })(), visibleGroups.length === 0 ? /*#__PURE__*/React.createElement("div", {
+    className: "empty-state"
+  }, queryTrimmed ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("p", null, "No lectures match \u201C", queryTrimmed, "\u201D."), /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "inline-link",
+    onClick: handleClearSearch
+  }, "Clear search")) : onlyBookmarked && bookmarkedIds.size === 0 ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("p", null, "No pinned lectures yet. Pin a lecture to keep it here for exam review."), /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "inline-link",
+    onClick: handleResetFilters
+  }, "Reset filters")) : /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("p", null, "No lectures match the active filters in this section."), /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "inline-link",
+    onClick: handleResetFilters
+  }, "Reset filters"))) : visibleGroups.map(group => {
+    const headingId = `${group.id}-heading`;
+    return /*#__PURE__*/React.createElement("section", {
+      key: group.id,
+      id: group.id,
+      "aria-labelledby": headingId,
+      className: "block-section"
     }, /*#__PURE__*/React.createElement("div", {
-      className: "group-card-main"
-    }, block.number != null && /*#__PURE__*/React.createElement("span", {
-      className: "block-num"
-    }, String(block.number).padStart(2, '0')), /*#__PURE__*/React.createElement("h3", {
-      className: "group-card-title"
-    }, block.title)), /*#__PURE__*/React.createElement("span", {
-      className: "group-card-right"
+      className: "block-header"
     }, /*#__PURE__*/React.createElement("span", {
-      className: "group-card-count"
-    }, block.items.length), /*#__PURE__*/React.createElement(IconChevronDown, {
-      size: 14,
-      className: "group-chevron"
-    }))), !isCollapsed && /*#__PURE__*/React.createElement("div", {
-      className: "topic-rows"
-    }, block.items.map(item => {
+      className: "block-num"
+    }, String(group.number ?? '').padStart(2, '0')), /*#__PURE__*/React.createElement("h2", {
+      id: headingId,
+      className: "block-title"
+    }, group.title), /*#__PURE__*/React.createElement("span", {
+      className: "block-count"
+    }, group.coveredCount, " of ", group.totalCount, " with notes")), /*#__PURE__*/React.createElement("ul", {
+      className: "lecture-list"
+    }, group.visibleItems.map(item => {
       const {
         topic,
         subjectKey,
-        subjectShort,
+        subjectDisplay,
         instructor,
-        subjectIdx,
-        sectionIdx
+        hasNotes
       } = item;
       const hasG = isValidHttpUrl(topic.gdoc);
       const hasN = isValidHttpUrl(topic.nlm);
-      const isIncomplete = !(hasG && hasN);
-      const dot = hasG || hasN ? 'partial' : 'none';
-      const dotLabel = hasG ? 'Missing NotebookLM' : hasN ? 'Missing Docs' : 'No links yet';
       const isPinned = bookmarkedIds.has(topic.id);
-      return /*#__PURE__*/React.createElement("div", {
+      return /*#__PURE__*/React.createElement("li", {
         key: topic.id,
-        className: "topic-row topic-item"
-      }, /*#__PURE__*/React.createElement("div", {
-        className: "topic-main"
-      }, /*#__PURE__*/React.createElement("button", {
+        className: `lecture-row ${hasNotes ? '' : 'no-notes'} ${viewMode === 'systems' ? '' : 'no-marker'}`
+      }, viewMode === 'systems' && /*#__PURE__*/React.createElement("span", {
+        className: `subj-marker ${subjectKey}`,
+        title: subjectDisplay,
+        "aria-hidden": "true"
+      }), /*#__PURE__*/React.createElement("div", {
+        className: "lecture-text"
+      }, /*#__PURE__*/React.createElement("span", {
+        className: "lecture-title"
+      }, highlightText(topic.title, debouncedSearch)), /*#__PURE__*/React.createElement("span", {
+        className: "lecture-meta"
+      }, highlightText(instructor, debouncedSearch), viewMode === 'systems' && /*#__PURE__*/React.createElement("span", {
+        className: "sr-only"
+      }, " \u2014 ", subjectDisplay))), /*#__PURE__*/React.createElement("div", {
+        className: "lecture-actions"
+      }, hasG && /*#__PURE__*/React.createElement("a", {
+        href: topic.gdoc,
+        target: "_blank",
+        rel: "noopener noreferrer",
+        className: "row-link",
+        "aria-label": `Notes: ${topic.title}`,
+        onClick: () => handleResourceClick('gdoc', topic.title, topic.id)
+      }, "Notes"), hasN && /*#__PURE__*/React.createElement("a", {
+        href: topic.nlm,
+        target: "_blank",
+        rel: "noopener noreferrer",
+        className: "row-link",
+        "aria-label": `Open ${topic.title} in NotebookLM (new tab)`,
+        onClick: () => handleResourceClick('notebook_lm', topic.title, topic.id)
+      }, "NotebookLM \u2197"), !hasG && !hasN && /*#__PURE__*/React.createElement("span", {
+        className: "no-notes-label"
+      }, "No notes yet"), /*#__PURE__*/React.createElement("button", {
         type: "button",
-        className: `bookmark-btn ${isPinned ? 'pinned' : ''}`,
+        className: `pin-toggle ${isPinned ? 'pinned' : ''}`,
         onClick: () => toggleBookmark(topic.id),
         "aria-label": isPinned ? `Unpin ${topic.title}` : `Pin ${topic.title} for review`,
         "aria-pressed": isPinned,
         title: isPinned ? 'Pinned for review' : 'Pin for review'
       }, /*#__PURE__*/React.createElement(IconBookmark, {
-        size: 13,
+        size: 14,
         filled: isPinned
-      })), isIncomplete && /*#__PURE__*/React.createElement("span", {
-        className: `status-dot ${dot}`,
-        title: dotLabel,
-        "aria-label": dotLabel
-      }), /*#__PURE__*/React.createElement("div", {
-        className: "topic-text"
-      }, /*#__PURE__*/React.createElement("span", {
-        className: "topic-name"
-      }, topic.title), /*#__PURE__*/React.createElement("span", {
-        className: "topic-submeta"
-      }, /*#__PURE__*/React.createElement("span", {
-        className: `subject-chip ${subjectKey}`
-      }, subjectShort), /*#__PURE__*/React.createElement("span", {
-        className: "meta-sep",
-        "aria-hidden": "true"
-      }, "\xB7"), /*#__PURE__*/React.createElement("span", {
-        className: "topic-instructor"
-      }, instructor)))), renderResourceButtons(topic, subjectIdx, sectionIdx));
+      }))));
     })));
-  })))), /*#__PURE__*/React.createElement("footer", {
-    className: "footer"
-  }, /*#__PURE__*/React.createElement("p", {
-    className: "footer-text"
-  }, "MedVault \xB7 Pathology, Pharmacology, Haematology & Microbiology \xB7", ' ', /*#__PURE__*/React.createElement("a", {
+  }), /*#__PURE__*/React.createElement("footer", {
+    className: "site-footer"
+  }, /*#__PURE__*/React.createElement("span", null, "MedVault \xB7 Curated medical lecture index"), /*#__PURE__*/React.createElement("span", null, /*#__PURE__*/React.createElement("a", {
     href: "https://github.com/veeohdi/lectures",
     target: "_blank",
     rel: "noopener noreferrer",
     className: "footer-link"
-  }, "GitHub"))))), /*#__PURE__*/React.createElement(AnimatePresence, null, linkModal.isOpen && /*#__PURE__*/React.createElement(motion.div, {
-    initial: {
-      opacity: 0
-    },
-    animate: {
-      opacity: 1
-    },
-    exit: {
-      opacity: 0
-    },
-    className: "modal-overlay",
-    onClick: e => e.target === e.currentTarget && closeLinkModal()
-  }, /*#__PURE__*/React.createElement(motion.div, {
-    role: "dialog",
-    "aria-modal": "true",
-    "aria-labelledby": "link-modal-title",
-    initial: {
-      scale: 0.97,
-      y: 8
-    },
-    animate: {
-      scale: 1,
-      y: 0
-    },
-    exit: {
-      scale: 0.97,
-      y: 8
-    },
-    transition: {
-      duration: 0.16
-    },
-    className: "modal-panel"
-  }, /*#__PURE__*/React.createElement("div", {
-    className: "modal-header"
-  }, /*#__PURE__*/React.createElement("h3", {
-    id: "link-modal-title",
-    className: "modal-title"
-  }, "Add ", linkModal.type === 'gdoc' ? 'Google Docs' : 'NotebookLM', " link"), /*#__PURE__*/React.createElement("button", {
+  }, "GitHub"))))), /*#__PURE__*/React.createElement("button", {
     type: "button",
-    className: "modal-close",
-    onClick: closeLinkModal,
-    "aria-label": "Close"
-  }, /*#__PURE__*/React.createElement(IconX, {
-    size: 15
-  }))), /*#__PURE__*/React.createElement("form", {
-    className: "modal-body modal-stack",
-    onSubmit: e => {
-      e.preventDefault();
-      handleSaveLink();
-    },
-    noValidate: true
-  }, /*#__PURE__*/React.createElement("p", {
-    className: "modal-desc"
-  }, "Paste the URL below to attach it to this lecture (saved locally in this browser)."), /*#__PURE__*/React.createElement("input", {
-    autoFocus: true,
-    type: "url",
-    value: newUrlInput,
-    onChange: e => {
-      setNewUrlInput(e.target.value);
-      if (linkError) setLinkError('');
-    },
-    className: "field-input",
-    placeholder: "https://\u2026",
-    id: "link-url-input"
-  }), linkError && /*#__PURE__*/React.createElement("p", {
-    className: "form-error",
-    role: "alert"
-  }, linkError), /*#__PURE__*/React.createElement("div", {
-    className: "modal-actions"
-  }, /*#__PURE__*/React.createElement("button", {
-    type: "button",
-    className: "btn btn-ghost",
-    onClick: closeLinkModal
-  }, "Cancel"), /*#__PURE__*/React.createElement("button", {
-    type: "submit",
-    className: "btn btn-primary"
-  }, "Save link")))))), /*#__PURE__*/React.createElement(AnimatePresence, null, isChangelogOpen && /*#__PURE__*/React.createElement(motion.div, {
-    initial: {
-      opacity: 0
-    },
-    animate: {
-      opacity: 1
-    },
-    exit: {
-      opacity: 0
-    },
+    className: `back-to-top ${showBackToTop ? '' : 'hidden'}`,
+    onClick: scrollToTop,
+    "aria-label": "Back to top",
+    title: "Back to top"
+  }, /*#__PURE__*/React.createElement(IconArrowUp, {
+    size: 18
+  })), isChangelogOpen && /*#__PURE__*/React.createElement("div", {
     className: "modal-overlay",
     onClick: e => e.target === e.currentTarget && setIsChangelogOpen(false)
-  }, /*#__PURE__*/React.createElement(motion.div, {
+  }, /*#__PURE__*/React.createElement("div", {
     role: "dialog",
     "aria-modal": "true",
     "aria-labelledby": "changelog-modal-title",
-    initial: {
-      scale: 0.97,
-      y: 8
-    },
-    animate: {
-      scale: 1,
-      y: 0
-    },
-    exit: {
-      scale: 0.97,
-      y: 8
-    },
-    transition: {
-      duration: 0.16
-    },
     className: "modal-panel wide"
   }, /*#__PURE__*/React.createElement("div", {
     className: "modal-header"
@@ -2026,17 +1464,13 @@ function App() {
     onClick: () => setIsChangelogOpen(false),
     "aria-label": "Close"
   }, /*#__PURE__*/React.createElement(IconX, {
-    size: 15
+    size: 16
   }))), /*#__PURE__*/React.createElement("div", {
     className: "modal-body"
-  }, isLoadingCommits && /*#__PURE__*/React.createElement("div", {
-    className: "loader-container"
-  }, /*#__PURE__*/React.createElement("div", {
-    className: "loader"
-  }), /*#__PURE__*/React.createElement("p", {
-    className: "loader-text"
-  }, "Loading updates from GitHub\u2026")), commitError && /*#__PURE__*/React.createElement("p", {
-    className: "error-text"
+  }, isLoadingCommits && /*#__PURE__*/React.createElement("p", {
+    className: "muted-text"
+  }, "Loading updates from GitHub\u2026"), commitError && /*#__PURE__*/React.createElement("p", {
+    className: "form-error"
   }, commitError), !isLoadingCommits && !commitError && apiCommits.length === 0 && /*#__PURE__*/React.createElement("p", {
     className: "muted-text"
   }, "No recent updates found."), !isLoadingCommits && !commitError && apiCommits.length > 0 && /*#__PURE__*/React.createElement("div", {
@@ -2045,8 +1479,6 @@ function App() {
     key: log.sha,
     className: "timeline-item"
   }, /*#__PURE__*/React.createElement("div", {
-    className: "timeline-dot"
-  }), /*#__PURE__*/React.createElement("div", {
     className: "timeline-meta"
   }, /*#__PURE__*/React.createElement("span", {
     className: "timeline-date"
@@ -2055,32 +1487,20 @@ function App() {
     target: "_blank",
     rel: "noopener noreferrer",
     className: "timeline-link"
-  }, "commit")), /*#__PURE__*/React.createElement("ul", {
+  }, "Commit")), /*#__PURE__*/React.createElement("ul", {
     className: "timeline-changes"
   }, log.changes.map((c, i) => /*#__PURE__*/React.createElement("li", {
-    key: i,
-    className: "timeline-change"
-  }, c)))))))))), /*#__PURE__*/React.createElement(AnimatePresence, null, isRequestOpen && /*#__PURE__*/React.createElement(RequestUpdateModal, {
+    key: i
+  }, c))))))))), isRequestOpen && /*#__PURE__*/React.createElement(RequestUpdateModal, {
     onClose: () => setIsRequestOpen(false),
     showToast: showToast
-  })), /*#__PURE__*/React.createElement(AnimatePresence, null, easterEggFound && /*#__PURE__*/React.createElement(EasterEggModal, {
+  }), easterEggFound && /*#__PURE__*/React.createElement(EasterEggModal, {
     onClose: () => setEasterEggFound(false)
-  })), /*#__PURE__*/React.createElement("button", {
-    type: "button",
-    className: `back-to-top ${showBackToTop ? 'visible' : 'hidden'}`,
-    onClick: scrollToTop,
-    "aria-label": "Back to top",
-    title: "Back to top"
-  }, /*#__PURE__*/React.createElement(IconArrowUp, {
-    size: 16
-  })), /*#__PURE__*/React.createElement("div", {
-    className: `toast ${toast.visible ? 'visible' : 'hidden'}`,
+  }), /*#__PURE__*/React.createElement("div", {
+    className: `toast ${toast.visible ? '' : 'hidden'}`,
     role: "status",
     "aria-live": "polite"
-  }, /*#__PURE__*/React.createElement(IconCheck, {
-    size: 14,
-    className: "toast-icon"
-  }), /*#__PURE__*/React.createElement("span", null, toast.message)));
+  }, toast.message));
 }
 const root = ReactDOM.createRoot(document.getElementById('root'));
 root.render(/*#__PURE__*/React.createElement(App, null));
