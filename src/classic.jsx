@@ -768,8 +768,31 @@
               window.gtag('event', 'open_resource', {
                 resource_type: type,
                 topic_title: title,
-                topic_id: id
+                topic_id: id,
+                ui_version: 'classic',
+                view_mode: viewMode,
               });
+            }
+          }, [viewMode]);
+
+          const handleSwitchToNew = useCallback(() => {
+            safeSetStorage('medvault-ui', 'new');
+            let done = false;
+            const finish = () => {
+              if (done) return;
+              done = true;
+              window.location.href = './?ui=new';
+            };
+            if (typeof window !== 'undefined' && window.gtag) {
+              window.gtag('event', 'ui_switch', {
+                from_ui: 'classic',
+                to_ui: 'new',
+                transport_type: 'beacon',
+                event_callback: finish,
+              });
+              setTimeout(finish, 180);
+            } else {
+              finish();
             }
           }, []);
 
@@ -903,10 +926,7 @@
                         id="switch-new-ui-btn"
                         type="button"
                         className="icon-btn"
-                        onClick={() => {
-                          safeSetStorage('medvault-ui', 'new');
-                          window.location.href = './?ui=new';
-                        }}
+                        onClick={handleSwitchToNew}
                       >
                         New Design
                       </button>

@@ -1,16 +1,56 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+    <meta charset="UTF-8">
+
+    <!-- UI preference: redirect classic users before render & analytics -->
+    <script>
+      (function() {
+        window.__mvRedirecting = false;
+        window.__mvUiPreference = 'default';
+        try {
+          var params = new URLSearchParams(window.location.search);
+          var uiParam = params.get('ui');
+          if (uiParam === 'new') {
+            localStorage.setItem('medvault-ui', 'new');
+            window.__mvUiPreference = 'explicit_new';
+            params.delete('ui');
+            var qs = params.toString();
+            window.history.replaceState(null, '', window.location.pathname + (qs ? '?' + qs : '') + window.location.hash);
+          } else if (uiParam === 'classic') {
+            localStorage.setItem('medvault-ui', 'classic');
+            window.__mvRedirecting = true;
+            window.location.replace('./classic.html');
+          } else {
+            var storedUi = localStorage.getItem('medvault-ui');
+            if (storedUi === 'classic') {
+              window.__mvRedirecting = true;
+              window.location.replace('./classic.html');
+            } else if (storedUi === 'new') {
+              window.__mvUiPreference = 'explicit_new';
+            }
+          }
+        } catch (e) {}
+      })();
+    </script>
+
     <!-- Google Analytics -->
     <script async src="https://www.googletagmanager.com/gtag/js?id=G-NS9SJB508C"></script>
     <script>
       window.dataLayer = window.dataLayer || [];
       function gtag(){dataLayer.push(arguments);}
-      gtag('js', new Date());
-      gtag('config', 'G-NS9SJB508C');
+      if (!window.__mvRedirecting) {
+        gtag('js', new Date());
+        gtag('set', 'user_properties', {
+          ui_version: 'new',
+          ui_preference: window.__mvUiPreference || 'default'
+        });
+        gtag('config', 'G-NS9SJB508C', {
+          ui_version: 'new'
+        });
+      }
     </script>
 
-    <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="description" content="MedVault — Curated archive of medical lecture notes for Pathology, Pharmacology, Haematology and Microbiology.">
     <meta name="theme-color" content="#F6F5F1">
@@ -25,27 +65,6 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;500;700;800&display=swap" rel="stylesheet">
-
-    <!-- UI preference: redirect classic users before render -->
-    <script>
-      (function() {
-        try {
-          var params = new URLSearchParams(window.location.search);
-          var uiParam = params.get('ui');
-          if (uiParam === 'new') {
-            localStorage.setItem('medvault-ui', 'new');
-            params.delete('ui');
-            var qs = params.toString();
-            window.history.replaceState(null, '', window.location.pathname + (qs ? '?' + qs : '') + window.location.hash);
-          } else if (uiParam === 'classic') {
-            localStorage.setItem('medvault-ui', 'classic');
-            window.location.replace('./classic.html');
-          } else if (localStorage.getItem('medvault-ui') === 'classic') {
-            window.location.replace('./classic.html');
-          }
-        } catch (e) {}
-      })();
-    </script>
 
     <link rel="stylesheet" href="styles.css?v=38">
 
@@ -75,7 +94,7 @@
 
     <script src="data.js?v=19"></script>
     <script src="studyBlocks.js?v=2"></script>
-    <script src="app.js?v=34"></script>
+    <script src="app.js?v=35"></script>
     <script>
       if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
         window.addEventListener('load', function () {

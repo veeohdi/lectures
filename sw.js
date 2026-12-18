@@ -1,4 +1,4 @@
-const CACHE_NAME = 'medvault-cache-v15';
+const CACHE_NAME = 'medvault-cache-v16';
 
 const CORE_ASSETS = [
   './',
@@ -6,10 +6,10 @@ const CORE_ASSETS = [
   './styles.css?v=38',
   './data.js?v=19',
   './studyBlocks.js?v=2',
-  './app.js?v=34',
+  './app.js?v=35',
   './classic.html',
   './classic.css?v=1',
-  './classic.js?v=1',
+  './classic.js?v=2',
   './constellation.js?v=13',
   './manifest.json',
   './icons/icon.svg',
@@ -30,6 +30,7 @@ const BYPASS_HOSTS = new Set([
   'googletagmanager.com',
   'www.google-analytics.com',
   'google-analytics.com',
+  'analytics.google.com',
 ]);
 
 const CACHE_FIRST_HOSTS = new Set([
@@ -74,7 +75,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  if (BYPASS_HOSTS.has(url.hostname)) return;
+  if (BYPASS_HOSTS.has(url.hostname) || url.hostname.endsWith('.google-analytics.com')) return;
 
   if (url.origin === self.location.origin) {
     event.respondWith(

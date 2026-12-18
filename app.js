@@ -813,8 +813,30 @@ function App() {
       window.gtag('event', 'open_resource', {
         resource_type: type,
         topic_title: title,
-        topic_id: id
+        topic_id: id,
+        ui_version: 'new',
+        view_mode: viewMode
       });
+    }
+  }, [viewMode]);
+  const handleSwitchToClassic = useCallback(() => {
+    safeSetStorage(UI_VERSION_STORAGE_KEY, 'classic');
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      window.location.href = './classic.html';
+    };
+    if (typeof window !== 'undefined' && window.gtag) {
+      window.gtag('event', 'ui_switch', {
+        from_ui: 'new',
+        to_ui: 'classic',
+        transport_type: 'beacon',
+        event_callback: finish
+      });
+      setTimeout(finish, 180);
+    } else {
+      finish();
     }
   }, []);
 
@@ -1477,10 +1499,7 @@ function App() {
   }, theme === 'light' ? 'Dark mode' : 'Light mode'), /*#__PURE__*/React.createElement("button", {
     type: "button",
     className: "util-link",
-    onClick: () => {
-      safeSetStorage(UI_VERSION_STORAGE_KEY, 'classic');
-      window.location.href = './classic.html';
-    }
+    onClick: handleSwitchToClassic
   }, "Classic view"))), /*#__PURE__*/React.createElement("h1", {
     className: "part-title"
   }, isGlobalSearch ? `Results for “${queryTrimmed}”` : activeCollection.title), (() => {

@@ -7,7 +7,13 @@
       window.dataLayer = window.dataLayer || [];
       function gtag(){dataLayer.push(arguments);}
       gtag('js', new Date());
-      gtag('config', 'G-NS9SJB508C');
+      gtag('set', 'user_properties', {
+        ui_version: 'classic',
+        ui_preference: 'classic'
+      });
+      gtag('config', 'G-NS9SJB508C', {
+        ui_version: 'classic'
+      });
     </script>
 
     <meta charset="UTF-8">
@@ -57,7 +63,7 @@
     <script src="constellation.js?v=13"></script>
     <script src="data.js?v=19"></script>
     <script src="studyBlocks.js?v=2"></script>
-    <script src="classic.js?v=1"></script>
+    <script src="classic.js?v=2"></script>
     <script>
       if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
         window.addEventListener('load', function () {
