@@ -535,6 +535,7 @@ function App() {
   const searchRef = useRef(null);
   const navRef = useRef(null);
   const sidebarRef = useRef(null);
+  const sidebarListRef = useRef(null);
   const commitsLoadedRef = useRef(false);
   const toastTimeout = useRef(null);
   const hasInteractedFilterRef = useRef(false);
@@ -1148,18 +1149,20 @@ function App() {
 
   // Keep active sidebar link inside sticky sidebar scroll area (desktop)
   useEffect(() => {
-    const sidebar = sidebarRef.current;
-    if (!sidebar || !activeAnchorId || window.innerWidth < 1024) return;
-    const activeLink = sidebar.querySelector('.sidebar-link.active');
+    const list = sidebarListRef.current;
+    if (!list || !activeAnchorId || window.innerWidth < 1024) return;
+    const activeLink = list.querySelector('.sidebar-link.active');
     if (!activeLink) return;
-    const linkTop = activeLink.offsetTop;
+    const listRect = list.getBoundingClientRect();
+    const linkRect = activeLink.getBoundingClientRect();
+    const linkTop = linkRect.top - listRect.top + list.scrollTop;
     const linkBottom = linkTop + activeLink.offsetHeight;
-    const viewTop = sidebar.scrollTop;
-    const viewBottom = viewTop + sidebar.clientHeight;
+    const viewTop = list.scrollTop;
+    const viewBottom = viewTop + list.clientHeight;
     if (linkTop < viewTop + 12) {
-      sidebar.scrollTop = Math.max(0, linkTop - 16);
+      list.scrollTop = Math.max(0, linkTop - 16);
     } else if (linkBottom > viewBottom - 12) {
-      sidebar.scrollTop = linkBottom - sidebar.clientHeight + 16;
+      list.scrollTop = linkBottom - list.clientHeight + 16;
     }
   }, [activeAnchorId]);
 
@@ -1191,7 +1194,8 @@ function App() {
     ? (viewMode === 'systems' ? 'Matching blocks' : 'Matching lecturers')
     : activeCollection.sidebarHeading;
   const activeLegendSubjects = isGlobalSearch ? globalLegendSubjects : activeCollection.legendSubjects;
-  const showLegend = (viewMode === 'systems' || isGlobalSearch) && activeLegendSubjects.length > 0;
+  const showLegendSlot = viewMode === 'systems' || isGlobalSearch;
+  const showLegend = showLegendSlot && activeLegendSubjects.length > 0;
 
   return (
     <div className="app-shell">
@@ -1217,6 +1221,7 @@ function App() {
             <button
               type="button"
               className={`mode-btn ${viewMode === 'systems' ? 'active' : ''}`}
+              data-label="Systems"
               aria-pressed={viewMode === 'systems'}
               onClick={() => handleSetViewMode('systems')}
             >
@@ -1225,6 +1230,7 @@ function App() {
             <button
               type="button"
               className={`mode-btn ${viewMode === 'subjects' ? 'active' : ''}`}
+              data-label="Subjects"
               aria-pressed={viewMode === 'subjects'}
               onClick={() => handleSetViewMode('subjects')}
             >
@@ -1236,15 +1242,17 @@ function App() {
             {viewMode === 'systems' ? (
               hydratedParts.map(part => {
                 const isActive = !isGlobalSearch && part.id === activePart;
+                const label = part.navLabel || part.shortTitle;
                 return (
                   <button
                     key={part.id}
                     type="button"
                     className={`nav-tab ${isActive ? 'active' : ''}`}
+                    data-label={label}
                     aria-current={isActive ? 'page' : undefined}
                     onClick={() => handleSelectPart(part.id)}
                   >
-                    {part.navLabel || part.shortTitle}
+                    {label}
                   </button>
                 );
               })
@@ -1256,6 +1264,7 @@ function App() {
                     key={subj.subject}
                     type="button"
                     className={`nav-tab ${isActive ? 'active' : ''}`}
+                    data-label={subj.navLabel}
                     aria-current={isActive ? 'page' : undefined}
                     onClick={() => handleSelectSubject(subj.subject)}
                   >
@@ -1341,7 +1350,7 @@ function App() {
           </div>
 
           {/* Tablet horizontal scroller (640–1023px) & Desktop sticky list (>= 1024px) */}
-          <ol className="sidebar-list">
+          <ol ref={sidebarListRef} className="sidebar-list">
             {sidebarGroups.map(group => {
               const isActive = activeAnchorId === group.id;
               return (
@@ -1368,41 +1377,45 @@ function App() {
             })}
           </ol>
 
-          <div className="coverage-box">
-            <p className="coverage-text">
-              <strong>{covCovered} of {covTotal}</strong> {isGlobalSearch ? 'matching lectures have notes' : 'lectures have notes'}
-            </p>
-            <div
-              className="coverage-track"
-              role="progressbar"
-              aria-valuenow={covCovered}
-              aria-valuemin={0}
-              aria-valuemax={covTotal}
-              aria-label="Notes coverage"
-            >
-              <div className="coverage-fill" style={{ width: `${pct}%` }}></div>
+          <div className="sidebar-footer">
+            <div className="coverage-box">
+              <p className="coverage-text">
+                <strong>{covCovered} of {covTotal}</strong> {isGlobalSearch ? 'matching lectures have notes' : 'lectures have notes'}
+              </p>
+              <div
+                className="coverage-track"
+                role="progressbar"
+                aria-valuenow={covCovered}
+                aria-valuemin={0}
+                aria-valuemax={covTotal}
+                aria-label="Notes coverage"
+              >
+                <div className="coverage-fill" style={{ width: `${pct}%` }}></div>
+              </div>
+              <p className="coverage-cta">
+                Have notes for a missing lecture?{' '}
+                <button type="button" className="inline-link" onClick={() => setIsRequestOpen(true)}>
+                  Send them in.
+                </button>
+              </p>
             </div>
-            <p className="coverage-cta">
-              Have notes for a missing lecture?{' '}
-              <button type="button" className="inline-link" onClick={() => setIsRequestOpen(true)}>
-                Send them in.
-              </button>
-            </p>
-          </div>
 
-          {showLegend && (
-            <div className="sidebar-legend" aria-label="Subject color key">
-              <div className="sidebar-heading">Subjects</div>
-              <ul className="sidebar-legend-list">
-                {activeLegendSubjects.map(subj => (
-                  <li key={subj.key} className="sidebar-legend-item">
-                    <span className={`legend-swatch ${subj.key}`} aria-hidden="true"></span>
-                    <span>{subj.display}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
+            {showLegend ? (
+              <div className="sidebar-legend" aria-label="Subject color key">
+                <div className="sidebar-heading">Subjects</div>
+                <ul className="sidebar-legend-list">
+                  {activeLegendSubjects.map(subj => (
+                    <li key={subj.key} className="sidebar-legend-item">
+                      <span className={`legend-swatch ${subj.key}`} aria-hidden="true"></span>
+                      <span>{subj.display}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : showLegendSlot ? (
+              <div className="sidebar-legend sidebar-legend-empty" aria-hidden="true"></div>
+            ) : null}
+          </div>
         </aside>
 
         <main id="lectures-main" className="index-col">
@@ -1489,7 +1502,7 @@ function App() {
             );
           })()}
 
-          <div key={isGlobalSearch ? `search-${viewMode}` : `${viewMode}-${viewMode === 'systems' ? activePart : activeSubject}`}>
+          <div className="index-results" key={isGlobalSearch ? `search-${viewMode}` : `${viewMode}-${viewMode === 'systems' ? activePart : activeSubject}`}>
           {visibleGroups.length === 0 ? (
             <div className="empty-state">
               {queryTrimmed ? (

@@ -642,6 +642,7 @@ function App() {
   const searchRef = useRef(null);
   const navRef = useRef(null);
   const sidebarRef = useRef(null);
+  const sidebarListRef = useRef(null);
   const commitsLoadedRef = useRef(false);
   const toastTimeout = useRef(null);
   const hasInteractedFilterRef = useRef(false);
@@ -1265,18 +1266,20 @@ function App() {
 
   // Keep active sidebar link inside sticky sidebar scroll area (desktop)
   useEffect(() => {
-    const sidebar = sidebarRef.current;
-    if (!sidebar || !activeAnchorId || window.innerWidth < 1024) return;
-    const activeLink = sidebar.querySelector('.sidebar-link.active');
+    const list = sidebarListRef.current;
+    if (!list || !activeAnchorId || window.innerWidth < 1024) return;
+    const activeLink = list.querySelector('.sidebar-link.active');
     if (!activeLink) return;
-    const linkTop = activeLink.offsetTop;
+    const listRect = list.getBoundingClientRect();
+    const linkRect = activeLink.getBoundingClientRect();
+    const linkTop = linkRect.top - listRect.top + list.scrollTop;
     const linkBottom = linkTop + activeLink.offsetHeight;
-    const viewTop = sidebar.scrollTop;
-    const viewBottom = viewTop + sidebar.clientHeight;
+    const viewTop = list.scrollTop;
+    const viewBottom = viewTop + list.clientHeight;
     if (linkTop < viewTop + 12) {
-      sidebar.scrollTop = Math.max(0, linkTop - 16);
+      list.scrollTop = Math.max(0, linkTop - 16);
     } else if (linkBottom > viewBottom - 12) {
-      sidebar.scrollTop = linkBottom - sidebar.clientHeight + 16;
+      list.scrollTop = linkBottom - list.clientHeight + 16;
     }
   }, [activeAnchorId]);
 
@@ -1301,7 +1304,8 @@ function App() {
   const sidebarGroups = hasActiveFilter ? visibleGroups : activeCollection.groups;
   const sidebarHeading = isGlobalSearch ? viewMode === 'systems' ? 'Matching blocks' : 'Matching lecturers' : activeCollection.sidebarHeading;
   const activeLegendSubjects = isGlobalSearch ? globalLegendSubjects : activeCollection.legendSubjects;
-  const showLegend = (viewMode === 'systems' || isGlobalSearch) && activeLegendSubjects.length > 0;
+  const showLegendSlot = viewMode === 'systems' || isGlobalSearch;
+  const showLegend = showLegendSlot && activeLegendSubjects.length > 0;
   return /*#__PURE__*/React.createElement("div", {
     className: "app-shell"
   }, /*#__PURE__*/React.createElement("a", {
@@ -1327,11 +1331,13 @@ function App() {
   }, /*#__PURE__*/React.createElement("button", {
     type: "button",
     className: `mode-btn ${viewMode === 'systems' ? 'active' : ''}`,
+    "data-label": "Systems",
     "aria-pressed": viewMode === 'systems',
     onClick: () => handleSetViewMode('systems')
   }, "Systems"), /*#__PURE__*/React.createElement("button", {
     type: "button",
     className: `mode-btn ${viewMode === 'subjects' ? 'active' : ''}`,
+    "data-label": "Subjects",
     "aria-pressed": viewMode === 'subjects',
     onClick: () => handleSetViewMode('subjects')
   }, "Subjects")), /*#__PURE__*/React.createElement("nav", {
@@ -1340,19 +1346,22 @@ function App() {
     "aria-label": viewMode === 'systems' ? 'Parts' : 'Subjects'
   }, viewMode === 'systems' ? hydratedParts.map(part => {
     const isActive = !isGlobalSearch && part.id === activePart;
+    const label = part.navLabel || part.shortTitle;
     return /*#__PURE__*/React.createElement("button", {
       key: part.id,
       type: "button",
       className: `nav-tab ${isActive ? 'active' : ''}`,
+      "data-label": label,
       "aria-current": isActive ? 'page' : undefined,
       onClick: () => handleSelectPart(part.id)
-    }, part.navLabel || part.shortTitle);
+    }, label);
   }) : hydratedSubjects.map(subj => {
     const isActive = !isGlobalSearch && subj.subject === activeSubject;
     return /*#__PURE__*/React.createElement("button", {
       key: subj.subject,
       type: "button",
       className: `nav-tab ${isActive ? 'active' : ''}`,
+      "data-label": subj.navLabel,
       "aria-current": isActive ? 'page' : undefined,
       onClick: () => handleSelectSubject(subj.subject)
     }, subj.navLabel);
@@ -1423,6 +1432,7 @@ function App() {
     key: group.id,
     value: group.id
   }, group.groupContext ? `${group.groupContext} · ` : viewMode === 'systems' && group.number != null ? `${String(group.number).padStart(2, '0')} · ` : '', group.shortTitle, " (", isGlobalSearch ? group.visibleItems.length : `${group.coveredCount}/${group.totalCount}`, ")")))), /*#__PURE__*/React.createElement("ol", {
+    ref: sidebarListRef,
     className: "sidebar-list"
   }, sidebarGroups.map(group => {
     const isActive = activeAnchorId === group.id;
@@ -1444,6 +1454,8 @@ function App() {
       className: "sidebar-ratio"
     }, isGlobalSearch ? group.visibleItems.length : `${group.coveredCount}/${group.totalCount}`)));
   })), /*#__PURE__*/React.createElement("div", {
+    className: "sidebar-footer"
+  }, /*#__PURE__*/React.createElement("div", {
     className: "coverage-box"
   }, /*#__PURE__*/React.createElement("p", {
     className: "coverage-text"
@@ -1465,7 +1477,7 @@ function App() {
     type: "button",
     className: "inline-link",
     onClick: () => setIsRequestOpen(true)
-  }, "Send them in."))), showLegend && /*#__PURE__*/React.createElement("div", {
+  }, "Send them in."))), showLegend ? /*#__PURE__*/React.createElement("div", {
     className: "sidebar-legend",
     "aria-label": "Subject color key"
   }, /*#__PURE__*/React.createElement("div", {
@@ -1478,7 +1490,10 @@ function App() {
   }, /*#__PURE__*/React.createElement("span", {
     className: `legend-swatch ${subj.key}`,
     "aria-hidden": "true"
-  }), /*#__PURE__*/React.createElement("span", null, subj.display)))))), /*#__PURE__*/React.createElement("main", {
+  }), /*#__PURE__*/React.createElement("span", null, subj.display))))) : showLegendSlot ? /*#__PURE__*/React.createElement("div", {
+    className: "sidebar-legend sidebar-legend-empty",
+    "aria-hidden": "true"
+  }) : null)), /*#__PURE__*/React.createElement("main", {
     id: "lectures-main",
     className: "index-col"
   }, /*#__PURE__*/React.createElement("div", {
@@ -1541,6 +1556,7 @@ function App() {
       className: "subject-meta-bar"
     }, leadText, filterChecks);
   })(), /*#__PURE__*/React.createElement("div", {
+    className: "index-results",
     key: isGlobalSearch ? `search-${viewMode}` : `${viewMode}-${viewMode === 'systems' ? activePart : activeSubject}`
   }, visibleGroups.length === 0 ? /*#__PURE__*/React.createElement("div", {
     className: "empty-state"
