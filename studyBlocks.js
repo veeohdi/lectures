@@ -20,7 +20,7 @@ const studyCurriculum = [
         number: 1,
         title: "Foundations of Pathology & Lab Medicine",
         shortTitle: "Foundations of pathology",
-        topicIds: ["ap1", "ap2", "ap4", "cp1", "cp11", "ha14"]
+        topicIds: ["ap1", "ap2", "ap4", "cp1", "cp11", "ha14", "cp21b"]
       },
       {
         id: "block-2",
@@ -48,14 +48,14 @@ const studyCurriculum = [
         number: 5,
         title: "General Pharmacokinetics & Pharmacodynamics",
         shortTitle: "Pharmacokinetics & PD",
-        topicIds: ["ph1", "ph2", "ph12", "ph13", "ph14", "ph26", "ph41"]
+        topicIds: ["ph1", "ph2", "ph12", "ph13", "ph14", "ph26", "ph41", "cp21d"]
       },
       {
         id: "block-6",
         number: 6,
         title: "Toxicology, Environmental Disease & Forensic Pathology",
         shortTitle: "Toxicology & forensics",
-        topicIds: ["ph9", "ph10", "ph32", "ph36", "ap7", "ap34c", "cp26b"]
+        topicIds: ["ph9", "ph10", "ph32", "ph36", "ap7", "ap34c", "cp26b", "ph10a", "ph41e"]
       },
       {
         id: "block-7",
@@ -81,28 +81,28 @@ const studyCurriculum = [
         number: 8,
         title: "Inflammation, Hypersensitivity & Autacoids",
         shortTitle: "Inflammation & autacoids",
-        topicIds: ["ap13", "ap32", "ap33", "ph8", "ph21", "ph25", "ph54"]
+        topicIds: ["ap13", "ap32", "ap33", "ph8", "ph21", "ph25", "ph54", "cp21e", "ha9g"]
       },
       {
         id: "block-9",
         number: 9,
         title: "Innate/Adaptive Immunity & Lymphoid Organs",
         shortTitle: "Immunity & lymphoid organs",
-        topicIds: ["ha1", "ha2", "ha23", "ha24", "ha25", "ha32", "ha35"]
+        topicIds: ["ha1", "ha2", "ha23", "ha24", "ha25", "ha32", "ha35", "ha9f"]
       },
       {
         id: "block-10",
         number: 10,
         title: "Immunoglobulins, Autoimmunity & Immunopharmacology",
         shortTitle: "Autoimmunity & immuno-pharm",
-        topicIds: ["ha34", "ha38a", "ha21c", "ph34", "ph39", "ph63", "mm18"]
+        topicIds: ["ha34", "ha38a", "ha21c", "ph34", "ph39", "ph63", "mm18", "cp21f", "ph63a"]
       },
       {
         id: "block-11",
         number: 11,
         title: "Bone Marrow & Hematopoiesis Foundations",
         shortTitle: "Bone marrow & hematopoiesis",
-        topicIds: ["ha15", "ha22", "ha26", "ha29", "ha30", "ha31", "ha33"]
+        topicIds: ["ha15", "ha22", "ha26", "ha29", "ha30", "ha31", "ha33", "ha56b"]
       },
       {
         id: "block-12",
@@ -130,7 +130,7 @@ const studyCurriculum = [
         number: 15,
         title: "Hemostasis, Coagulation & Bleeding Disorders",
         shortTitle: "Hemostasis & coagulation",
-        topicIds: ["ha28a", "ha38d", "ha38e", "ha56", "ph68", "ap8", "ap26"]
+        topicIds: ["ha28a", "ha38d", "ha38e", "ha56", "ph68", "ap8", "ap26", "ap26a", "ha38f"]
       },
       {
         id: "block-16",
@@ -151,7 +151,7 @@ const studyCurriculum = [
         number: 18,
         title: "Neoplasia & Haematologic Malignancies",
         shortTitle: "Neoplasia & haem malignancies",
-        topicIds: ["ha53", "ha9d", "ha9e", "ha21", "ha56a", "ap25", "ph11"]
+        topicIds: ["ha53", "ha9d", "ha9e", "ha21", "ha56a", "ap25", "ph11", "cp9c"]
       }
     ]
   },
@@ -184,7 +184,7 @@ const studyCurriculum = [
         number: 21,
         title: "Cardiovascular Pathology, Lipids & Plasma Proteins",
         shortTitle: "CV pathology & lipids",
-        topicIds: ["ap9", "ap10", "ap44", "cp9a", "ph73", "mm68d", "cp24"]
+        topicIds: ["ap9", "ap10", "ap44", "cp9a", "ph73", "mm68d", "cp24", "cp21a"]
       },
       {
         id: "block-22",
@@ -198,21 +198,21 @@ const studyCurriculum = [
         number: 23,
         title: "Renal Function, Reproductive & Breast Pathology",
         shortTitle: "Renal, repro & breast",
-        topicIds: ["cp13", "ph73c", "ph83", "ap29", "cp26a", "ph35", "ph41a"]
+        topicIds: ["cp13", "ph73c", "ph83", "ap29", "cp26a", "ph35", "ph41a", "ap12a", "cp24b"]
       },
       {
         id: "block-24",
         number: 24,
         title: "Endocrine Pathology, Thyroid & Pituitary/Adrenal Drugs",
         shortTitle: "Endocrine & thyroid drugs",
-        topicIds: ["ap34b", "cp9b", "cp16", "ph22", "ph73b", "ph73ba", "ph73d"]
+        topicIds: ["ap34b", "cp9b", "cp16", "ph22", "ph73b", "ph73ba", "ph73d", "cp24a"]
       },
       {
         id: "block-25",
         number: 25,
         title: "Diabetes, Water Balance & Metabolic Bone/Joint Disease",
         shortTitle: "Diabetes & bone disease",
-        topicIds: ["cp15", "cp26c", "ph33", "cp18", "cp21", "ph29", "ph66"]
+        topicIds: ["cp15", "cp26c", "ph33", "cp18", "cp21", "ph29", "ph66", "cp21c"]
       },
       {
         id: "block-26",
@@ -247,14 +247,14 @@ const studyCurriculum = [
         number: 30,
         title: "CNS Pathology, CSF & Neuropharmacology",
         shortTitle: "CNS pathology & neuropharm",
-        topicIds: ["ap30", "ap31", "cp26", "mm68a", "ph40", "ph61b", "ph61c"]
+        topicIds: ["ap30", "ap31", "cp26", "mm68a", "ph40", "ph61b", "ph61c", "ph61d"]
       },
       {
         id: "block-31",
         number: 31,
         title: "Psychopharmacology, CNS Infections & Neurotropic Viruses",
         shortTitle: "Psychopharm & CNS viruses",
-        topicIds: ["ph20", "ph41b", "ph73e", "ph84", "mm54", "mm53", "mm52"]
+        topicIds: ["ph20", "ph41b", "ph73e", "ph84", "mm54", "mm53", "mm52", "ph73f"]
       }
     ]
   },
@@ -273,14 +273,14 @@ const studyCurriculum = [
         number: 32,
         title: "Infection Control & Bacteriology Foundations",
         shortTitle: "Infection control & bacteria",
-        topicIds: ["mm1", "mm7", "mm14", "mm15", "mm16", "mm23", "mm24"]
+        topicIds: ["mm1", "mm7", "mm14", "mm15", "mm16", "mm23", "mm24", "mm8d", "mm23a", "mm23b"]
       },
       {
         id: "block-33",
         number: 33,
         title: "Normal Flora, Gram-Positive Rods & Anaerobes",
         shortTitle: "Normal flora & anaerobes",
-        topicIds: ["mm29", "mm31", "mm36", "mm44h", "mm8b", "mm68b", "mm68e"]
+        topicIds: ["mm29", "mm31", "mm36", "mm44h", "mm8b", "mm68b", "mm68e", "mm44i", "mm44k"]
       },
       {
         id: "block-34",
@@ -294,7 +294,7 @@ const studyCurriculum = [
         number: 35,
         title: "STIs, Spirochetes & Atypical/Intracellular Bacteria",
         shortTitle: "STIs, spirochetes & atypicals",
-        topicIds: ["ap40", "mm30", "mm44a", "mm44e", "mm44f", "mm44g", "ap17"]
+        topicIds: ["ap40", "mm30", "mm44a", "mm44e", "mm44f", "mm44g", "ap17", "mm44j", "mm44l"]
       },
       {
         id: "block-36",
@@ -308,14 +308,14 @@ const studyCurriculum = [
         number: 37,
         title: "Antibacterial Pharmacology & Serologic/Virologic Lab Prep",
         shortTitle: "Antibacterials & serology",
-        topicIds: ["ph42", "ph45", "ph48", "mm4", "mm21", "mm9", "mm19"]
+        topicIds: ["ph42", "ph45", "ph48", "mm4", "mm21", "mm9", "mm19", "ph48a"]
       },
       {
         id: "block-38",
         number: 38,
         title: "General Virology, Antivirals, HIV/AIDS & Oncogenic Viruses",
         shortTitle: "General virology & HIV",
-        topicIds: ["mm45", "mm46", "ph19", "mm6", "mm61a", "ha20", "mm57"]
+        topicIds: ["mm45", "mm46", "ph19", "mm6", "mm61a", "ha20", "mm57", "mm45a"]
       },
       {
         id: "block-39",
@@ -329,21 +329,21 @@ const studyCurriculum = [
         number: 40,
         title: "Medical Mycology & Antifungal Pharmacology",
         shortTitle: "Mycology & antifungals",
-        topicIds: ["mm64", "mm65", "mm66", "mm67", "mm68", "ph74", "mm20"]
+        topicIds: ["mm64", "mm65", "mm66", "mm67", "mm68", "ph74", "mm20", "mm68f"]
       },
       {
         id: "block-41",
         number: 41,
         title: "Medical Parasitology: Malaria, Schistosomiasis & Protozoa",
         shortTitle: "Parasitology & malaria",
-        topicIds: ["mm69", "mm70", "mm71", "ap35", "ap36", "ap42", "ph37"]
+        topicIds: ["mm69", "mm70", "mm71", "ap35", "ap36", "ap42", "ph37", "mm71a", "mm71b", "mm71c"]
       },
       {
         id: "block-42",
         number: 42,
         title: "Antiparasitic Therapeutics",
         shortTitle: "Antiparasitic therapeutics",
-        topicIds: ["ph38", "ph75", "ph76"]
+        topicIds: ["ph38", "ph75", "ph76", "mm71d"]
       }
     ]
   }
