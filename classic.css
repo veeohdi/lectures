@@ -68,6 +68,8 @@
   /* Functional */
   --color-success: #00C853;
   --color-success-bg: rgba(0, 200, 83, 0.10);
+  --color-slide: #D97706;
+  --color-slide-bg: rgba(217, 119, 6, 0.12);
   --color-info: #2196F3;
   --color-info-bg: rgba(33, 150, 243, 0.10);
 
@@ -157,6 +159,8 @@
 
   --color-success: #69f0ae;
   --color-success-bg: rgba(105, 240, 174, 0.10);
+  --color-slide: #ffb74d;
+  --color-slide-bg: rgba(255, 183, 77, 0.12);
   --color-info: #42a5f5;
   --color-info-bg: rgba(66, 165, 245, 0.10);
 
@@ -881,6 +885,8 @@ body {
 
 .resource-link.gdoc { color: var(--color-success); }
 .resource-link.gdoc:hover { background: var(--color-success-bg); }
+.resource-link.slide { color: var(--color-slide); }
+.resource-link.slide:hover { background: var(--color-slide-bg); }
 .resource-link.nlm { color: var(--color-info); }
 .resource-link.nlm:hover { background: var(--color-info-bg); }
 
@@ -898,6 +904,8 @@ body {
 }
 .copy-btn.gdoc { color: var(--color-success); }
 .copy-btn.gdoc:hover { background: var(--color-success-bg); }
+.copy-btn.slide { color: var(--color-slide); }
+.copy-btn.slide:hover { background: var(--color-slide-bg); }
 .copy-btn.nlm { color: var(--color-info); }
 .copy-btn.nlm:hover { background: var(--color-info-bg); }
 .copy-btn:active { transform: scale(0.88); }

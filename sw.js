@@ -1,15 +1,15 @@
-const CACHE_NAME = 'medvault-cache-v16';
+const CACHE_NAME = 'medvault-cache-v17';
 
 const CORE_ASSETS = [
   './',
   './index.html',
-  './styles.css?v=38',
-  './data.js?v=19',
-  './studyBlocks.js?v=2',
-  './app.js?v=35',
+  './styles.css?v=39',
+  './data.js?v=20',
+  './studyBlocks.js?v=3',
+  './app.js?v=36',
   './classic.html',
-  './classic.css?v=1',
-  './classic.js?v=2',
+  './classic.css?v=2',
+  './classic.js?v=3',
   './constellation.js?v=13',
   './manifest.json',
   './icons/icon.svg',

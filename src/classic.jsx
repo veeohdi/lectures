@@ -82,11 +82,13 @@
               topics: sec.topics.map(topic => {
                 const customG = savedLinks[`${topic.id}:gdoc`];
                 const customN = savedLinks[`${topic.id}:nlm`];
-                if (!customG && !customN) return { ...topic };
+                const customS = savedLinks[`${topic.id}:slide`];
+                if (!customG && !customN && !customS) return { ...topic };
                 return {
                   ...topic,
                   ...(isValidHttpUrl(customG) ? { gdoc: customG } : {}),
                   ...(isValidHttpUrl(customN) ? { nlm: customN } : {}),
+                  ...(isValidHttpUrl(customS) ? { slide: customS } : {}),
                 };
               })
             }))
@@ -855,6 +857,7 @@
           const renderResourceButtons = (topic, realSubjectIdx, realSectionIdx) => {
             const hasG = isValidHttpUrl(topic.gdoc);
             const hasN = isValidHttpUrl(topic.nlm);
+            const hasS = isValidHttpUrl(topic.slide);
 
             return (
               <div className="resource-buttons">
@@ -877,6 +880,17 @@
                       sectionIdx: realSectionIdx
                     });
                   }}><IconPlus size={13} /> Add Docs</button>
+                )}
+
+                {hasS && (
+                  <div className="resource-btn-group">
+                    <a href={topic.slide} target="_blank" rel="noopener noreferrer" className="resource-link slide" onClick={() => handleResourceClick('slide', topic.title, topic.id)}>
+                      <IconFileText size={13} /> Slides <IconExternalLink size={10} />
+                    </a>
+                    <button className="copy-btn slide" onClick={() => handleCopy(topic.slide, `${topic.id}-s`)} aria-label="Copy slides link">
+                      {copiedId === `${topic.id}-s` ? <IconCheck size={13} /> : <IconCopy size={13} />}
+                    </button>
+                  </div>
                 )}
 
                 {hasN ? (
@@ -1126,7 +1140,8 @@
                                       {section.topics.map(topic => {
                                         const hasG = isValidHttpUrl(topic.gdoc);
                                         const hasN = isValidHttpUrl(topic.nlm);
-                                        const dot = hasG && hasN ? 'full' : (hasG || hasN ? 'partial' : 'none');
+                                        const hasS = isValidHttpUrl(topic.slide);
+                                        const dot = hasG && hasN ? 'full' : (hasG || hasN || hasS ? 'partial' : 'none');
 
                                         return (
                                           <motion.div
@@ -1136,7 +1151,7 @@
                                             className="topic-item"
                                           >
                                             <div className="topic-title">
-                                              <span className={`status-dot ${dot}`} title={hasG && hasN ? 'All resources' : hasG || hasN ? 'Partial' : 'No resources'} aria-hidden="true"></span>
+                                              <span className={`status-dot ${dot}`} title={hasG && hasN ? 'All resources' : hasG || hasN || hasS ? 'Partial' : 'No resources'} aria-hidden="true"></span>
                                               <span>{topic.title}</span>
                                             </div>
                                             {renderResourceButtons(topic, realSubjectIdx, realSectionIdx)}
@@ -1202,7 +1217,8 @@
                                         const { topic, subjectKey, subjectShort, instructor, subjectIdx, sectionIdx } = item;
                                         const hasG = isValidHttpUrl(topic.gdoc);
                                         const hasN = isValidHttpUrl(topic.nlm);
-                                        const dot = hasG && hasN ? 'full' : (hasG || hasN ? 'partial' : 'none');
+                                        const hasS = isValidHttpUrl(topic.slide);
+                                        const dot = hasG && hasN ? 'full' : (hasG || hasN || hasS ? 'partial' : 'none');
 
                                         return (
                                           <motion.div
@@ -1212,7 +1228,7 @@
                                             className="topic-item"
                                           >
                                             <div className="topic-title">
-                                              <span className={`status-dot ${dot}`} title={hasG && hasN ? 'All resources' : hasG || hasN ? 'Partial' : 'No resources'} aria-hidden="true"></span>
+                                              <span className={`status-dot ${dot}`} title={hasG && hasN ? 'All resources' : hasG || hasN || hasS ? 'Partial' : 'No resources'} aria-hidden="true"></span>
                                               <span>{topic.title}</span>
                                             </div>
                                             <div className="topic-meta">

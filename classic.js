@@ -88,7 +88,8 @@ function loadInitialLectureData() {
       topics: sec.topics.map(topic => {
         const customG = savedLinks[`${topic.id}:gdoc`];
         const customN = savedLinks[`${topic.id}:nlm`];
-        if (!customG && !customN) return {
+        const customS = savedLinks[`${topic.id}:slide`];
+        if (!customG && !customN && !customS) return {
           ...topic
         };
         return {
@@ -98,6 +99,9 @@ function loadInitialLectureData() {
           } : {}),
           ...(isValidHttpUrl(customN) ? {
             nlm: customN
+          } : {}),
+          ...(isValidHttpUrl(customS) ? {
+            slide: customS
           } : {})
         };
       })
@@ -1192,6 +1196,7 @@ function App() {
   const renderResourceButtons = (topic, realSubjectIdx, realSectionIdx) => {
     const hasG = isValidHttpUrl(topic.gdoc);
     const hasN = isValidHttpUrl(topic.nlm);
+    const hasS = isValidHttpUrl(topic.slide);
     return /*#__PURE__*/React.createElement("div", {
       className: "resource-buttons"
     }, hasG ? /*#__PURE__*/React.createElement("div", {
@@ -1229,7 +1234,27 @@ function App() {
       }
     }, /*#__PURE__*/React.createElement(IconPlus, {
       size: 13
-    }), " Add Docs"), hasN ? /*#__PURE__*/React.createElement("div", {
+    }), " Add Docs"), hasS && /*#__PURE__*/React.createElement("div", {
+      className: "resource-btn-group"
+    }, /*#__PURE__*/React.createElement("a", {
+      href: topic.slide,
+      target: "_blank",
+      rel: "noopener noreferrer",
+      className: "resource-link slide",
+      onClick: () => handleResourceClick('slide', topic.title, topic.id)
+    }, /*#__PURE__*/React.createElement(IconFileText, {
+      size: 13
+    }), " Slides ", /*#__PURE__*/React.createElement(IconExternalLink, {
+      size: 10
+    })), /*#__PURE__*/React.createElement("button", {
+      className: "copy-btn slide",
+      onClick: () => handleCopy(topic.slide, `${topic.id}-s`),
+      "aria-label": "Copy slides link"
+    }, copiedId === `${topic.id}-s` ? /*#__PURE__*/React.createElement(IconCheck, {
+      size: 13
+    }) : /*#__PURE__*/React.createElement(IconCopy, {
+      size: 13
+    }))), hasN ? /*#__PURE__*/React.createElement("div", {
       className: "resource-btn-group"
     }, /*#__PURE__*/React.createElement("a", {
       href: topic.nlm,
@@ -1522,7 +1547,8 @@ function App() {
       }, /*#__PURE__*/React.createElement(AnimatePresence, null, section.topics.map(topic => {
         const hasG = isValidHttpUrl(topic.gdoc);
         const hasN = isValidHttpUrl(topic.nlm);
-        const dot = hasG && hasN ? 'full' : hasG || hasN ? 'partial' : 'none';
+        const hasS = isValidHttpUrl(topic.slide);
+        const dot = hasG && hasN ? 'full' : hasG || hasN || hasS ? 'partial' : 'none';
         return /*#__PURE__*/React.createElement(motion.div, _extends({
           key: topic.id,
           layout: true
@@ -1532,7 +1558,7 @@ function App() {
           className: "topic-title"
         }, /*#__PURE__*/React.createElement("span", {
           className: `status-dot ${dot}`,
-          title: hasG && hasN ? 'All resources' : hasG || hasN ? 'Partial' : 'No resources',
+          title: hasG && hasN ? 'All resources' : hasG || hasN || hasS ? 'Partial' : 'No resources',
           "aria-hidden": "true"
         }), /*#__PURE__*/React.createElement("span", null, topic.title)), renderResourceButtons(topic, realSubjectIdx, realSectionIdx));
       }))));
@@ -1610,7 +1636,8 @@ function App() {
       } = item;
       const hasG = isValidHttpUrl(topic.gdoc);
       const hasN = isValidHttpUrl(topic.nlm);
-      const dot = hasG && hasN ? 'full' : hasG || hasN ? 'partial' : 'none';
+      const hasS = isValidHttpUrl(topic.slide);
+      const dot = hasG && hasN ? 'full' : hasG || hasN || hasS ? 'partial' : 'none';
       return /*#__PURE__*/React.createElement(motion.div, _extends({
         key: topic.id,
         layout: true
@@ -1620,7 +1647,7 @@ function App() {
         className: "topic-title"
       }, /*#__PURE__*/React.createElement("span", {
         className: `status-dot ${dot}`,
-        title: hasG && hasN ? 'All resources' : hasG || hasN ? 'Partial' : 'No resources',
+        title: hasG && hasN ? 'All resources' : hasG || hasN || hasS ? 'Partial' : 'No resources',
         "aria-hidden": "true"
       }), /*#__PURE__*/React.createElement("span", null, topic.title)), /*#__PURE__*/React.createElement("div", {
         className: "topic-meta"

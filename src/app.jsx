@@ -39,7 +39,7 @@ function isValidHttpUrl(value) {
 }
 
 function topicHasNotes(topic) {
-  return isValidHttpUrl(topic.gdoc) || isValidHttpUrl(topic.nlm);
+  return isValidHttpUrl(topic.gdoc) || isValidHttpUrl(topic.nlm) || isValidHttpUrl(topic.slide);
 }
 
 function fuzzyMatch(text, query) {
@@ -102,11 +102,13 @@ function loadInitialLectureData() {
       topics: sec.topics.map(topic => {
         const customG = savedLinks[`${topic.id}:gdoc`];
         const customN = savedLinks[`${topic.id}:nlm`];
-        if (!customG && !customN) return { ...topic };
+        const customS = savedLinks[`${topic.id}:slide`];
+        if (!customG && !customN && !customS) return { ...topic };
         return {
           ...topic,
           ...(isValidHttpUrl(customG) ? { gdoc: customG } : {}),
           ...(isValidHttpUrl(customN) ? { nlm: customN } : {}),
+          ...(isValidHttpUrl(customS) ? { slide: customS } : {}),
         };
       })
     }))
@@ -1537,6 +1539,7 @@ function App() {
                       const { topic, subjectKey, subjectDisplay, instructor, hasNotes } = item;
                       const hasG = isValidHttpUrl(topic.gdoc);
                       const hasN = isValidHttpUrl(topic.nlm);
+                      const hasS = isValidHttpUrl(topic.slide);
                       const isPinned = bookmarkedIds.has(topic.id);
                       const showSubjectColors = viewMode === 'systems' || isGlobalSearch;
 
@@ -1577,6 +1580,18 @@ function App() {
                                 Notes
                               </a>
                             )}
+                            {hasS && (
+                              <a
+                                href={topic.slide}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="row-link row-link-slides"
+                                aria-label={`Open slides or PDF for ${topic.title} (new tab)`}
+                                onClick={() => handleResourceClick('slide', topic.title, topic.id)}
+                              >
+                                Slides ↗
+                              </a>
+                            )}
                             {hasN && (
                               <a
                                 href={topic.nlm}
@@ -1589,10 +1604,10 @@ function App() {
                                 NotebookLM ↗
                               </a>
                             )}
-                            {hasG && !hasN && (
+                            {(hasG || hasS) && !hasN && (
                               <span className="row-link-spacer" aria-hidden="true"></span>
                             )}
-                            {!hasG && !hasN && (
+                            {!hasG && !hasN && !hasS && (
                               <span className="no-notes-label">No notes yet</span>
                             )}
                             <button

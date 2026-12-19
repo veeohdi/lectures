@@ -43,7 +43,7 @@ function isValidHttpUrl(value) {
   }
 }
 function topicHasNotes(topic) {
-  return isValidHttpUrl(topic.gdoc) || isValidHttpUrl(topic.nlm);
+  return isValidHttpUrl(topic.gdoc) || isValidHttpUrl(topic.nlm) || isValidHttpUrl(topic.slide);
 }
 function fuzzyMatch(text, query) {
   if (!query) return true;
@@ -101,7 +101,8 @@ function loadInitialLectureData() {
       topics: sec.topics.map(topic => {
         const customG = savedLinks[`${topic.id}:gdoc`];
         const customN = savedLinks[`${topic.id}:nlm`];
-        if (!customG && !customN) return {
+        const customS = savedLinks[`${topic.id}:slide`];
+        if (!customG && !customN && !customS) return {
           ...topic
         };
         return {
@@ -111,6 +112,9 @@ function loadInitialLectureData() {
           } : {}),
           ...(isValidHttpUrl(customN) ? {
             nlm: customN
+          } : {}),
+          ...(isValidHttpUrl(customS) ? {
+            slide: customS
           } : {})
         };
       })
@@ -1582,6 +1586,7 @@ function App() {
       } = item;
       const hasG = isValidHttpUrl(topic.gdoc);
       const hasN = isValidHttpUrl(topic.nlm);
+      const hasS = isValidHttpUrl(topic.slide);
       const isPinned = bookmarkedIds.has(topic.id);
       const showSubjectColors = viewMode === 'systems' || isGlobalSearch;
       return /*#__PURE__*/React.createElement("li", {
@@ -1605,17 +1610,24 @@ function App() {
         className: "row-link row-link-notes",
         "aria-label": `Notes: ${topic.title}`,
         onClick: () => handleResourceClick('gdoc', topic.title, topic.id)
-      }, "Notes"), hasN && /*#__PURE__*/React.createElement("a", {
+      }, "Notes"), hasS && /*#__PURE__*/React.createElement("a", {
+        href: topic.slide,
+        target: "_blank",
+        rel: "noopener noreferrer",
+        className: "row-link row-link-slides",
+        "aria-label": `Open slides or PDF for ${topic.title} (new tab)`,
+        onClick: () => handleResourceClick('slide', topic.title, topic.id)
+      }, "Slides \u2197"), hasN && /*#__PURE__*/React.createElement("a", {
         href: topic.nlm,
         target: "_blank",
         rel: "noopener noreferrer",
         className: "row-link row-link-nlm",
         "aria-label": `Open ${topic.title} in NotebookLM (new tab)`,
         onClick: () => handleResourceClick('notebook_lm', topic.title, topic.id)
-      }, "NotebookLM \u2197"), hasG && !hasN && /*#__PURE__*/React.createElement("span", {
+      }, "NotebookLM \u2197"), (hasG || hasS) && !hasN && /*#__PURE__*/React.createElement("span", {
         className: "row-link-spacer",
         "aria-hidden": "true"
-      }), !hasG && !hasN && /*#__PURE__*/React.createElement("span", {
+      }), !hasG && !hasN && !hasS && /*#__PURE__*/React.createElement("span", {
         className: "no-notes-label"
       }, "No notes yet"), /*#__PURE__*/React.createElement("button", {
         type: "button",

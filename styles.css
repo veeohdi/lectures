@@ -1093,6 +1093,17 @@ a {
   text-decoration: underline;
 }
 
+.row-link-slides {
+  font-weight: 600;
+  color: var(--ink-2);
+  color: color-mix(in srgb, var(--accent) 72%, var(--ink-2));
+}
+
+.row-link-slides:hover,
+.row-link-slides:focus-visible {
+  color: var(--accent-hover);
+}
+
 .row-link-nlm {
   min-width: 112px;
   font-weight: 500;
@@ -1172,6 +1183,8 @@ a {
 
   .lecture-actions {
     flex-basis: 100%;
+    flex-wrap: wrap;
+    gap: 4px 14px;
     margin-left: 0;
     padding-left: 0;
     margin-top: 4px;
